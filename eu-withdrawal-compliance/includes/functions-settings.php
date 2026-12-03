@@ -1317,7 +1317,11 @@ function ayudawp_euw_page_is_untouched_template( $page_id ) {
 
 	$page = get_post( $page_id );
 
-	if ( ! $page ) {
+	// A post that is no longer a page (turned into another type, or any post type
+	// that took the ID over) is not "the page the plugin wrote", whatever its
+	// content hash says. ayudawp_euw_get_page_problem() reports it as missing, and
+	// the draft notice must not speak first and hide that.
+	if ( ! $page || 'page' !== $page->post_type ) {
 		return false;
 	}
 

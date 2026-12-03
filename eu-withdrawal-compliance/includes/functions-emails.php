@@ -332,8 +332,15 @@ function ayudawp_euw_send_admin_email( $post_id, $name, $email, $order, $scope, 
 	 * Each entry is one plain-text line, so integrators can add, remove or
 	 * reorder lines to customise the notification without rebuilding the email.
 	 *
+	 * The email goes out as plain text, and the values in `$context` (name, email,
+	 * order, scope, details) are what the customer typed, as plain text, sanitised
+	 * for storage and not escaped for output: a "< a href=...>" can still be in
+	 * them. A line added here is printed as it is. If a callback turns the email
+	 * into HTML, or prints these values anywhere else, it has to escape them for
+	 * that place (esc_html(), esc_attr(), esc_url()...).
+	 *
 	 * @param array $lines   Lines of the notification body.
-	 * @param array $context Request context: post_id, name, email, order, scope, details.
+	 * @param array $context Request context: post_id, name, email, order, scope, details (plain text, not escaped).
 	 */
 	$lines = apply_filters(
 		'ayudawp_euw_admin_email_lines',

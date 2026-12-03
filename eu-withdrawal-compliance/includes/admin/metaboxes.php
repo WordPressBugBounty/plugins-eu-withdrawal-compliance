@@ -300,7 +300,8 @@ function ayudawp_euw_render_metabox_checkout_consents( $post_id ) {
 				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Text shown at checkout', 'eu-withdrawal-compliance' ); ?></th>
-					<td><?php echo wp_kses_post( $text ); ?></td>
+					<?php // Written in the settings, maybe by a subsite administrator: filtered with the short list of the checkout. ?>
+					<td><?php echo wp_kses( $text, ayudawp_euw_consent_allowed_html() ); ?></td>
 				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Timestamp (UTC)', 'eu-withdrawal-compliance' ); ?></th>
@@ -526,7 +527,8 @@ function ayudawp_euw_handle_status_transition( $post_id, $new_status, $comment =
 	// facing, and the account screen shows it next to the status so a rejection
 	// is not a decision without a reason there either.
 	if ( '' !== $comment ) {
-		update_post_meta( $post_id, '_ayudawp_euw_status_comment', $comment );
+		// Slashed: update_metadata() runs wp_unslash() (wp-includes/meta.php:222 in 7.1.5).
+		update_post_meta( $post_id, '_ayudawp_euw_status_comment', wp_slash( $comment ) );
 	} else {
 		delete_post_meta( $post_id, '_ayudawp_euw_status_comment' );
 	}

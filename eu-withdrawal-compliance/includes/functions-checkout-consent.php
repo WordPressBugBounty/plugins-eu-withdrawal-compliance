@@ -138,6 +138,31 @@ function ayudawp_euw_get_consent_text( $type ) {
 }
 
 /**
+ * The markup a consent text may keep, at checkout and wherever its snapshot is printed.
+ *
+ * The texts are written in the settings, by whoever manages the plugin, who on a
+ * network is the administrator of a subsite and has no unfiltered_html.
+ * wp_kses_post() keeps div, id and class, and that is enough for a core script
+ * (tags-box.js) to run code on the screen of a withdrawal request, which a super
+ * admin opens. So every output uses this short list, with no id, class or style.
+ *
+ * @return array Allowed elements and attributes for wp_kses().
+ */
+function ayudawp_euw_consent_allowed_html() {
+
+	return array(
+		'a'      => array(
+			'href'   => array(),
+			'target' => array(),
+			'rel'    => array(),
+		),
+		'strong' => array(),
+		'em'     => array(),
+		'br'     => array(),
+	);
+}
+
+/**
  * Whether a consent type is globally enabled in settings.
  *
  * @param string $type Consent type: 'a' or 'b'.
@@ -284,16 +309,7 @@ function ayudawp_euw_checkout_render_consent_fields() {
 
 	$rendered = true;
 
-	$allowed_html = array(
-		'a'      => array(
-			'href'   => array(),
-			'target' => array(),
-			'rel'    => array(),
-		),
-		'strong' => array(),
-		'em'     => array(),
-		'br'     => array(),
-	);
+	$allowed_html = ayudawp_euw_consent_allowed_html();
 
 	echo '<div class="ayudawp-euw-checkout-consents">';
 

@@ -3,7 +3,7 @@
  * Plugin Name:       EU Withdrawal and Legal Guarantee Compliance
  * Plugin URI:        https://servicios.ayudawp.com
  * Description:       Free EU consumer-rights toolkit: withdrawal function (Directive 2023/2673) and the harmonised legal guarantee notice (Directive 2024/825), checkout consents, Annex I.B model form, Article 16 exclusions, SHA-256 proof, native GDPR integration.
- * Version:           2.4.3
+ * Version:           2.4.4
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Fernando Tellado
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'AYUDAWP_EUW_VERSION', '2.4.3' );
+define( 'AYUDAWP_EUW_VERSION', '2.4.4' );
 define( 'AYUDAWP_EUW_FILE', __FILE__ );
 define( 'AYUDAWP_EUW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AYUDAWP_EUW_URL', plugin_dir_url( __FILE__ ) );
@@ -58,7 +58,8 @@ function ayudawp_euw_activate() {
 
 	// Read before anything below stores the version: a brand-new install is the
 	// one without it.
-	$is_new_install = ! get_option( 'ayudawp_euw_version' );
+	$stored_version = get_option( 'ayudawp_euw_version' );
+	$is_new_install = ! $stored_version;
 
 	// A brand-new install starts with the harmonised guarantee notice already
 	// switched on: it is mandatory from 27 September 2026 for anyone selling
@@ -84,6 +85,17 @@ function ayudawp_euw_activate() {
 	// capabilities. On a fresh install only the administrator gets them; the
 	// admin opts other roles in from the Permissions section.
 	ayudawp_euw_setup_capabilities( false );
+
+	// Activating stores the new version just below, and the upgrade routine then
+	// sees nothing to do, so the order-note clean-up has to run here, before that.
+	// It is not tied to $is_new_install: "no stored version" does not mean "no old
+	// notes". Deleting the plugin removes the version (uninstall.php) and leaves
+	// the order notes, so a reinstall looks brand new and is not; the same goes for
+	// the "Activate" link after replacing the plugin by hand or updating it while
+	// it was deactivated. The routine counts a site without a version as an old one
+	// and skips one that already holds 2.4.4 or later. On a truly new install it is
+	// one pass over the notes.
+	ayudawp_euw_maybe_escape_stored_order_notes( $stored_version );
 
 	// Track the version we just installed so subsequent updates can detect
 	// schema changes that require another flush_rewrite_rules() pass.
@@ -201,7 +213,11 @@ register_deactivation_hook( __FILE__, 'ayudawp_euw_deactivate' );
  */
 function ayudawp_euw_maybe_flush_rewrite_rules() {
 
-	if ( get_option( 'ayudawp_euw_version' ) === AYUDAWP_EUW_VERSION ) {
+	// The version this site had before this run: the clean-up below depends on it,
+	// and it is overwritten at the end.
+	$stored_version = get_option( 'ayudawp_euw_version' );
+
+	if ( AYUDAWP_EUW_VERSION === $stored_version ) {
 		return;
 	}
 
@@ -220,8 +236,9 @@ function ayudawp_euw_maybe_flush_rewrite_rules() {
 	ayudawp_euw_clear_stored_default_texts();
 
 	// Neutralise the "< tag" sequences that order notes written up to 2.4.2 kept
-	// and WooCommerce printed as markup on the order screen. Idempotent.
-	ayudawp_euw_escape_stored_order_notes();
+	// and WooCommerce printed as markup on the order screen. Idempotent, and only
+	// for a site that comes from before 2.4.4.
+	ayudawp_euw_maybe_escape_stored_order_notes( $stored_version );
 
 	// The guarantee notice module arrives switched off on an existing shop, and
 	// announces itself in the dashboard: it prints an official full-page notice

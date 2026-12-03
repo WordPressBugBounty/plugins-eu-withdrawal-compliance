@@ -56,6 +56,31 @@ function ayudawp_euw_details_for_storage( $details ) {
 }
 
 /**
+ * Turn a value the customer typed into text for the title of a request.
+ *
+ * The title is written as a visitor too, so it goes through kses on the way in
+ * (title_save_pre, wp_filter_kses(): wp-includes/kses.php:2437 in 7.1.5), and a
+ * "< a href=...>" typed in the name would be stored as a real <a>, while a
+ * "< 40 y >" would be eaten whole. Encoding "&", "<" and ">" leaves kses no tag
+ * to rebuild and no text to drop. Quotes stay as they are on purpose: the list
+ * prints the title with esc_html(), which does not encode twice, but the edit
+ * screen prints it with esc_textarea(), which does, and "O&#039;Brien" would
+ * show up in the field as typed.
+ *
+ * What is already an entity is left as it is (the fourth argument is false):
+ * sanitize_text_field() turns a "<" with no ">" after it into "&lt;" by itself
+ * (_sanitize_text_fields() calls wp_pre_kses_less_than(), formatting.php:5271-5288
+ * and :5718-5719 in 7.1.5), and encoding that again would show "a &lt;b" in the
+ * list for what the customer typed as "a <b".
+ *
+ * @param string $text Value as returned by ayudawp_euw_collect_form_data().
+ * @return string Value with the bare "&", "<" and ">" encoded.
+ */
+function ayudawp_euw_text_for_title( $text ) {
+	return htmlspecialchars( (string) $text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8', false );
+}
+
+/**
  * Validate a collected submission.
  *
  * On failure it redirects back with an error code and exits. On success it
@@ -284,18 +309,25 @@ function ayudawp_euw_handle_confirm() {
 			return sprintf(
 				/* translators: 1: order number, 2: customer name. */
 				__( 'Order %1$s — %2$s', 'eu-withdrawal-compliance' ),
-				$data['order'],
-				$data['name']
+				ayudawp_euw_text_for_title( $data['order'] ),
+				ayudawp_euw_text_for_title( $data['name'] )
 			);
 		}
 	);
 
+	// wp_insert_post() expects slashed data and runs wp_unslash() on the row before
+	// writing it (wp-includes/post.php:4981 in 7.1.5), and the kses filters on the
+	// title and the content do stripslashes() and addslashes() around their own work
+	// (kses.php:2437 and :2468). Without wp_slash(), every backslash the customer
+	// typed was lost on the way in.
 	$post_id = wp_insert_post(
-		array(
-			'post_type'    => 'ayudawp_withdrawal',
-			'post_status'  => 'publish',
-			'post_title'   => $post_title,
-			'post_content' => ayudawp_euw_details_for_storage( $data['details'] ),
+		wp_slash(
+			array(
+				'post_type'    => 'ayudawp_withdrawal',
+				'post_status'  => 'publish',
+				'post_title'   => $post_title,
+				'post_content' => ayudawp_euw_details_for_storage( $data['details'] ),
+			)
 		),
 		true
 	);
@@ -304,14 +336,19 @@ function ayudawp_euw_handle_confirm() {
 		ayudawp_euw_redirect_with_error( 'general' );
 	}
 
-	// 5. Save metadata.
-	update_post_meta( $post_id, '_ayudawp_euw_name', $data['name'] );
+	// 5. Save metadata. update_metadata() runs wp_unslash() on the value
+	// (wp-includes/meta.php:222 in 7.1.5), so the free text goes in slashed: the
+	// receipt hash below is computed from these same values, and the one a shop
+	// recomputes from the stored fields has to match it. The email cannot hold a
+	// backslash (sanitize_email() drops it), the scope is a key and the IP is
+	// validated, so those need nothing.
+	update_post_meta( $post_id, '_ayudawp_euw_name', wp_slash( $data['name'] ) );
 	update_post_meta( $post_id, '_ayudawp_euw_email', $data['email'] );
-	update_post_meta( $post_id, '_ayudawp_euw_order', $data['order'] );
-	update_post_meta( $post_id, '_ayudawp_euw_order_date', $data['date'] );
+	update_post_meta( $post_id, '_ayudawp_euw_order', wp_slash( $data['order'] ) );
+	update_post_meta( $post_id, '_ayudawp_euw_order_date', wp_slash( $data['date'] ) );
 	update_post_meta( $post_id, '_ayudawp_euw_scope', $data['scope'] );
 	update_post_meta( $post_id, '_ayudawp_euw_ip', ayudawp_euw_get_user_ip() );
-	update_post_meta( $post_id, '_ayudawp_euw_user_agent', isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '' );
+	update_post_meta( $post_id, '_ayudawp_euw_user_agent', isset( $_SERVER['HTTP_USER_AGENT'] ) ? wp_slash( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) ) : '' );
 	update_post_meta( $post_id, '_ayudawp_euw_status', 'pending' );
 
 	// Who sent it, when they were logged in. This is proof of ownership at the
@@ -348,7 +385,7 @@ function ayudawp_euw_handle_confirm() {
 		}
 
 		update_post_meta( $post_id, '_ayudawp_euw_consumer', '1' );
-		update_post_meta( $post_id, '_ayudawp_euw_consumer_text', $consumer_text );
+		update_post_meta( $post_id, '_ayudawp_euw_consumer_text', wp_slash( $consumer_text ) );
 		update_post_meta( $post_id, '_ayudawp_euw_consumer_at', $submitted_at );
 	}
 
@@ -383,7 +420,7 @@ function ayudawp_euw_handle_confirm() {
 		$excluded_items = ayudawp_euw_get_excluded_items_in_order( $wc_validation['order_id'] );
 
 		if ( ! empty( $excluded_items ) ) {
-			update_post_meta( $post_id, '_ayudawp_euw_excluded_items', $excluded_items );
+			update_post_meta( $post_id, '_ayudawp_euw_excluded_items', wp_slash( $excluded_items ) );
 		}
 
 		// Approximate deadline (from order/completion date) for the advisory
@@ -418,8 +455,16 @@ function ayudawp_euw_handle_confirm() {
 	/**
 	 * Fires after a withdrawal request has been processed.
 	 *
+	 * The values in `$data` are what the customer typed, as plain text: they went
+	 * through the sanitising functions (sanitize_text_field(), sanitize_email(),
+	 * sanitize_textarea_field()), which prepare a value for storage and do not
+	 * escape it for output. A "< a href=...>" or a quote can still be in them. Whoever
+	 * prints them escapes them for the place where they go (esc_html(), esc_attr(),
+	 * esc_url(), wp_json_encode()...), and the details are not the escaped text that
+	 * is stored on the request.
+	 *
 	 * @param int   $post_id Withdrawal CPT ID.
-	 * @param array $data    Submission data.
+	 * @param array $data    Submission data: name, email, order, scope and details, as plain text.
 	 */
 	do_action(
 		'ayudawp_euw_after_submission',

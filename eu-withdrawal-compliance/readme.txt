@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.4.3
+Stable tag: 2.4.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -334,6 +334,21 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 
 == Changelog ==
 
+= 2.4.4 =
+Security release: closes ways for a visitor to run shortcodes through the withdrawal form on sites with a page builder, and cleans order notes that 2.4.3 could leave behind. Update as soon as possible. Also keeps backslashes typed in the form.
+
+* Improved: When the form accepts any reference (unmatched requests allowed, or no WooCommerce), the help under the order number now says so.
+* Improved: The suggested privacy policy text cites Directive 2011/83/EU.
+* Fix: Security. With some page builders, a visitor could run any shortcode of the site by typing it into the withdrawal form, without placing an order. The form now gives that text back without running it.
+* Fix: Security. With a page builder and plain permalinks, shortcodes could also be run through a specially built address of the form page.
+* Fix: Security. A shortcode typed in the details of a request could run when the requests list was opened in its extended view.
+* Fix: Security. The 2.4.3 clean-up of order notes could leave unsafe code behind: it did not run if activating the plugin stored the new version first (manual replacement, update while deactivated, reinstall), and it skipped a very long note that no longer fitted once escaped. Both cases are now cleaned, with one more pass over the order notes when you update. No note is deleted; in a note too long to be escaped, the "<" of that code becomes a "[".
+* Fix: Security. On multisite, whoever managed the plugin settings of a site could put code in the consent text that ran for whoever opened a request. The request screen now filters that text like the checkout does.
+* Fix: Backslashes typed in the form are kept in the request, its order notes and its receipt hash.
+* Fix: The request title keeps text containing "<" and ">".
+* Fix: The form now finds the order when a refund carries the same number.
+* Fix: If the withdrawal page is changed to another content type, the settings now warn that it no longer exists.
+
 = 2.4.3 =
 Security release: fixes a stored XSS through the details field of the public withdrawal form, which reached the request record and its order note. Update as soon as possible. Order notes saved by earlier versions with such code are cleaned on update.
 
@@ -374,8 +389,8 @@ For older changelog entries, please check the [changelog.txt](https://plugins.sv
 
 == Upgrade Notice ==
 
-= 2.4.3 =
-Security release: fixes a stored XSS through the details field of the public withdrawal form, which reached the request record and its order note. Update as soon as possible. Order notes saved by earlier versions with such code are cleaned on update.
+= 2.4.4 =
+Security release: closes ways for a visitor to run shortcodes through the withdrawal form on sites with a page builder, and cleans order notes that 2.4.3 could leave behind. Update as soon as possible. Also keeps backslashes typed in the form.
 
 == Support ==
 

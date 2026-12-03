@@ -108,6 +108,94 @@ function ayudawp_euw_field_aria_invalid( $field, $errors ) {
 }
 
 /**
+ * Help line under the order number field.
+ *
+ * What the form accepts depends on the shop. With WooCommerce active and the
+ * "Accept unmatched requests" setting off, the reference has to resolve to an
+ * order whose billing email is the one typed (ayudawp_euw_validate_wc_order()),
+ * so the only thing to promise is the number from the confirmation email. Without
+ * WooCommerce, or with that setting on, any reference is registered (the second
+ * one flagged as unverified for the shop to check by hand), so the line can say
+ * that anything that lets the shop identify the contract will do. A field that is
+ * locked (the form opened from an order in My Account, with the number already in
+ * it) is not one to type in, so it keeps the short line.
+ *
+ * @param bool $locked Whether the field is read-only.
+ * @return string Translated help text.
+ */
+function ayudawp_euw_order_help_text( $locked = false ) {
+
+	if ( ! $locked && ( ! function_exists( 'wc_get_order' ) || ayudawp_euw_accepts_unmatched() ) ) {
+		return __( 'You can find it in the confirmation email we sent you. If you cannot find it, enter any reference that lets us identify your contract, such as an invoice number.', 'eu-withdrawal-compliance' );
+	}
+
+	return __( 'You can find it in the confirmation email we sent you.', 'eu-withdrawal-compliance' );
+}
+
+/**
+ * A value the customer typed, ready to be escaped on a front-end screen.
+ *
+ * The form is a shortcode and it gives the customer their own text back. Core
+ * runs do_shortcode() once, but a page builder that renders the shortcode inside
+ * the_content leaves core to run it again over the result, and then "[tag]" typed
+ * in a field runs in that visitor's own request. So "[" goes out as "&#091;":
+ * do_shortcode() does not see it, unescape_invalid_shortcodes() only turns
+ * "&#91;" back (wp-includes/shortcodes.php:574-577 in 7.1.5), and the browser
+ * shows and sends "[".
+ *
+ * Nothing else is touched: sanitize_text_field() stores a lone "<" as "&lt;", and
+ * that has to be shown as "<" again. A "&#91;" the customer typed is not a way
+ * round, because esc_attr() and esc_html() rewrite it as "&#091;"
+ * (wp_kses_normalize_entities2(), wp-includes/kses.php:2301 in 7.1.5), so the
+ * value must go through one of the two. esc_textarea() would show "&#091;" as
+ * text: a textarea takes esc_html() with this, encoding every "&" before calling
+ * it, which is what esc_textarea() did.
+ *
+ * @param mixed $value Value as typed, not escaped.
+ * @return string Value to pass to esc_attr() or esc_html().
+ */
+function ayudawp_euw_inert_brackets( $value ) {
+
+	return str_replace( '[', '&#091;', (string) $value );
+}
+
+/**
+ * An address taken from the current request, ready to be escaped on a front-end screen.
+ *
+ * Same reason as ayudawp_euw_inert_brackets(): whoever builds the link chooses the
+ * path and the query string, and esc_url() leaves "[" and "]" as they are in a
+ * relative URL that has "//" further on (wp-includes/formatting.php:4591-4624 in
+ * 7.1.5). Percent-encoded, the address is the same one and do_shortcode() does not
+ * see it.
+ *
+ * @param string $url URL, not escaped.
+ * @return string Value to pass to esc_url().
+ */
+function ayudawp_euw_inert_url( $url ) {
+
+	return str_replace( array( '[', ']' ), array( '%5B', '%5D' ), (string) $url );
+}
+
+/**
+ * Print the nonce of a front-end form and its "_wp_http_referer" field.
+ *
+ * The same two fields wp_nonce_field() prints, except that the referer, which is
+ * the current address, goes through ayudawp_euw_inert_url().
+ *
+ * @param string $action Nonce action.
+ * @param string $name   Nonce field name.
+ */
+function ayudawp_euw_front_nonce_field( $action, $name ) {
+
+	wp_nonce_field( $action, $name, false );
+
+	printf(
+		'<input type="hidden" name="_wp_http_referer" value="%s" />',
+		esc_url( ayudawp_euw_inert_url( remove_query_arg( '_wp_http_referer' ) ) )
+	);
+}
+
+/**
  * Print the inline, per-field error note when a field failed validation.
  *
  * Keeps the feedback next to the field that needs fixing (a red highlight plus a
@@ -426,7 +514,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 		<?php endif; ?>
 
 			<?php
-			wp_nonce_field( 'ayudawp_euw_review_action', 'ayudawp_euw_nonce' );
+			ayudawp_euw_front_nonce_field( 'ayudawp_euw_review_action', 'ayudawp_euw_nonce' );
 
 			// Honeypot field for basic spam protection.
 			?>
@@ -437,7 +525,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 
 			<div class="ayudawp-euw-field<?php echo esc_attr( ayudawp_euw_field_error_class( 'name', $errors ) ); ?>">
 				<label for="ayudawp_euw_name"><?php esc_html_e( 'Full name', 'eu-withdrawal-compliance' ); ?> <span class="ayudawp-euw-required">*</span></label>
-				<input type="text" id="ayudawp_euw_name" name="ayudawp_euw_name" value="<?php echo esc_attr( $prefill['name'] ); ?>" aria-invalid="<?php echo esc_attr( ayudawp_euw_field_aria_invalid( 'name', $errors ) ); ?>" <?php echo esc_attr( $lock_attr ); ?> <?php echo esc_attr( $focus_attr ); ?> required>
+				<input type="text" id="ayudawp_euw_name" name="ayudawp_euw_name" value="<?php echo esc_attr( ayudawp_euw_inert_brackets( $prefill['name'] ) ); ?>" aria-invalid="<?php echo esc_attr( ayudawp_euw_field_aria_invalid( 'name', $errors ) ); ?>" <?php echo esc_attr( $lock_attr ); ?> <?php echo esc_attr( $focus_attr ); ?> required>
 				<?php ayudawp_euw_print_field_error( 'name', $errors, $error ); ?>
 			</div>
 
@@ -450,14 +538,14 @@ function ayudawp_euw_render_form( $atts = array() ) {
 
 			<div class="ayudawp-euw-field<?php echo esc_attr( ayudawp_euw_field_error_class( 'order', $errors ) ); ?>">
 				<label for="ayudawp_euw_order"><?php esc_html_e( 'Order number', 'eu-withdrawal-compliance' ); ?> <span class="ayudawp-euw-required">*</span></label>
-				<input type="text" id="ayudawp_euw_order" name="ayudawp_euw_order" value="<?php echo esc_attr( $prefill['order'] ); ?>" aria-invalid="<?php echo esc_attr( ayudawp_euw_field_aria_invalid( 'order', $errors ) ); ?>" aria-describedby="ayudawp_euw_order_help" <?php echo esc_attr( $lock_attr ); ?> required>
-				<small class="ayudawp-euw-help" id="ayudawp_euw_order_help"><?php esc_html_e( 'You can find it in the confirmation email we sent you.', 'eu-withdrawal-compliance' ); ?></small>
+				<input type="text" id="ayudawp_euw_order" name="ayudawp_euw_order" value="<?php echo esc_attr( ayudawp_euw_inert_brackets( $prefill['order'] ) ); ?>" aria-invalid="<?php echo esc_attr( ayudawp_euw_field_aria_invalid( 'order', $errors ) ); ?>" aria-describedby="ayudawp_euw_order_help" <?php echo esc_attr( $lock_attr ); ?> required>
+				<small class="ayudawp-euw-help" id="ayudawp_euw_order_help"><?php echo esc_html( ayudawp_euw_order_help_text( '' !== $lock_attr ) ); ?></small>
 				<?php ayudawp_euw_print_field_error( 'order', $errors, $error ); ?>
 			</div>
 
 			<div class="ayudawp-euw-field">
 				<label for="ayudawp_euw_date"><?php esc_html_e( 'Order date', 'eu-withdrawal-compliance' ); ?></label>
-				<input type="date" id="ayudawp_euw_date" name="ayudawp_euw_date" value="<?php echo esc_attr( $prefill['date'] ); ?>" max="<?php echo esc_attr( gmdate( 'Y-m-d' ) ); ?>" <?php echo esc_attr( $lock_attr ); ?>>
+				<input type="date" id="ayudawp_euw_date" name="ayudawp_euw_date" value="<?php echo esc_attr( ayudawp_euw_inert_brackets( $prefill['date'] ) ); ?>" max="<?php echo esc_attr( gmdate( 'Y-m-d' ) ); ?>" <?php echo esc_attr( $lock_attr ); ?>>
 			</div>
 
 			<div class="ayudawp-euw-field">
@@ -470,7 +558,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 
 			<div class="ayudawp-euw-field">
 				<label for="ayudawp_euw_details"><?php esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' ); ?></label>
-				<textarea id="ayudawp_euw_details" name="ayudawp_euw_details" rows="5" aria-describedby="ayudawp_euw_details_help"><?php echo esc_textarea( $prefill['details'] ); ?></textarea>
+				<textarea id="ayudawp_euw_details" name="ayudawp_euw_details" rows="5" aria-describedby="ayudawp_euw_details_help"><?php echo esc_html( ayudawp_euw_inert_brackets( str_replace( '&', '&amp;', $prefill['details'] ) ) ); ?></textarea>
 				<small class="ayudawp-euw-help" id="ayudawp_euw_details_help"><?php esc_html_e( 'If you have selected partial withdrawal, list the products affected here.', 'eu-withdrawal-compliance' ); ?></small>
 			</div>
 
@@ -655,16 +743,16 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 			<tbody>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Full name', 'eu-withdrawal-compliance' ); ?></th>
-					<td><?php echo esc_html( $data['name'] ); ?></td>
+					<td><?php echo esc_html( ayudawp_euw_inert_brackets( $data['name'] ) ); ?></td>
 				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Order number', 'eu-withdrawal-compliance' ); ?></th>
-					<td><?php echo esc_html( $data['order'] ); ?></td>
+					<td><?php echo esc_html( ayudawp_euw_inert_brackets( $data['order'] ) ); ?></td>
 				</tr>
 				<?php if ( ! empty( $data['date'] ) ) : ?>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Order date', 'eu-withdrawal-compliance' ); ?></th>
-						<td><?php echo esc_html( $data['date'] ); ?></td>
+						<td><?php echo esc_html( ayudawp_euw_inert_brackets( $data['date'] ) ); ?></td>
 					</tr>
 				<?php endif; ?>
 				<tr>
@@ -674,7 +762,7 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 				<?php if ( ! empty( $data['details'] ) ) : ?>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' ); ?></th>
-						<td><?php echo wp_kses( nl2br( esc_html( $data['details'] ) ), array( 'br' => array() ) ); ?></td>
+						<td><?php echo wp_kses( nl2br( esc_html( ayudawp_euw_inert_brackets( $data['details'] ) ) ), array( 'br' => array() ) ); ?></td>
 					</tr>
 				<?php endif; ?>
 			</tbody>
@@ -693,7 +781,7 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 		<?php endif; ?>
 
 			<input type="hidden" name="ayudawp_euw_token" value="<?php echo esc_attr( $token ); ?>">
-			<?php wp_nonce_field( 'ayudawp_euw_confirm_action', 'ayudawp_euw_confirm_nonce' ); ?>
+			<?php ayudawp_euw_front_nonce_field( 'ayudawp_euw_confirm_action', 'ayudawp_euw_confirm_nonce' ); ?>
 
 			<div class="ayudawp-euw-submit ayudawp-euw-confirm-actions">
 				<?php
@@ -706,7 +794,7 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 				// initAnchorScrollTo() does exactly that, and Divi behaves the same way.
 				// The form autofocuses its first field instead.
 				?>
-				<a class="ayudawp-euw-button ayudawp-euw-button--secondary" href="<?php echo esc_url( add_query_arg( 'ayudawp_euw_edit', $token, remove_query_arg( 'ayudawp_euw_confirm' ) ) ); ?>"><?php esc_html_e( 'Edit data', 'eu-withdrawal-compliance' ); ?></a>
+				<a class="ayudawp-euw-button ayudawp-euw-button--secondary" href="<?php echo esc_url( ayudawp_euw_inert_url( add_query_arg( 'ayudawp_euw_edit', $token, remove_query_arg( 'ayudawp_euw_confirm' ) ) ) ); ?>"><?php esc_html_e( 'Edit data', 'eu-withdrawal-compliance' ); ?></a>
 				<button type="submit" class="ayudawp-euw-button"><?php esc_html_e( 'Confirm withdrawal', 'eu-withdrawal-compliance' ); ?></button>
 			</div>
 		</form>

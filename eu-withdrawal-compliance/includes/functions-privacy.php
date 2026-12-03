@@ -25,7 +25,7 @@ function ayudawp_euw_register_privacy_policy_content() {
 		return;
 	}
 
-	$content  = '<p>' . esc_html__( 'When you submit a withdrawal request through our right-of-withdrawal form, we collect and store the following personal data for the sole purpose of fulfilling the legal traceability of consumer rights under EU Directive 2023/2673:', 'eu-withdrawal-compliance' ) . '</p>';
+	$content  = '<p>' . esc_html__( 'When you submit a withdrawal request through our right-of-withdrawal form, we collect and store the following personal data for the sole purpose of fulfilling the legal traceability of consumer rights under Directive 2011/83/EU, whose Article 11a was added by Directive (EU) 2023/2673:', 'eu-withdrawal-compliance' ) . '</p>';
 	$content .= '<ul>';
 	$content .= '<li>' . esc_html__( 'Customer name and email address.', 'eu-withdrawal-compliance' ) . '</li>';
 	$content .= '<li>' . esc_html__( 'Order reference and order date.', 'eu-withdrawal-compliance' ) . '</li>';

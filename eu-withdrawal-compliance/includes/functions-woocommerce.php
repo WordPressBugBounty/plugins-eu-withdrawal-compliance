@@ -93,6 +93,23 @@ function ayudawp_euw_resolve_wc_order( $order_ref ) {
 			$order_ref
 		);
 
+		// Without a `type`, wc_get_orders() asks for every type shown in the order
+		// lists (wc-order-functions.php:252-258, class-wc-order-query.php:28 in
+		// WooCommerce 11.3.1), and refunds are one of them (class-wc-post-types.php:491).
+		// A refund that carries the same number in one of these keys is newer than its
+		// order, so it came first and, not being a WC_Order, ended the lookup with no
+		// match while the real order existed. Only the refunds are left out; any other
+		// type that a plugin registers stays in. If the list ever came out empty, the
+		// plain order type stands in: what an empty `type` means is up to each data
+		// store, and a customer's request is no place to find out.
+		$order_types = function_exists( 'wc_get_order_types' )
+			? array_values( array_diff( (array) wc_get_order_types( 'view-orders' ), array( 'shop_order_refund' ) ) )
+			: array();
+
+		if ( empty( $order_types ) ) {
+			$order_types = array( 'shop_order' );
+		}
+
 		foreach ( (array) $meta_keys as $meta_key ) {
 
 			$meta_key = (string) $meta_key;
@@ -103,6 +120,7 @@ function ayudawp_euw_resolve_wc_order( $order_ref ) {
 
 			$matches = wc_get_orders(
 				array(
+					'type'       => $order_types,
 					'limit'      => 1,
 					'meta_key'   => $meta_key,  // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 					'meta_value' => $order_ref, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
@@ -721,7 +739,12 @@ function ayudawp_euw_add_wc_order_note( $wc_order_id, $cpt_id, $scope, $details 
 		$cpt_id
 	);
 
-	$order->add_order_note( $note, 0, false );
+	// add_order_note() hands the text to wp_insert_comment() as it is, and that
+	// function runs wp_unslash() on it (wp-includes/comment.php:2159 in 7.1.5;
+	// WooCommerce 11.3.1, class-wc-order.php:2082-2114, does not slash first), so a
+	// backslash in the customer's text was lost. If WooCommerce ever slashes inside
+	// add_order_note(), this wp_slash() has to go or the backslashes double.
+	$order->add_order_note( wp_slash( $note ), 0, false );
 	$order->update_meta_data( '_ayudawp_euw_request_id', $cpt_id );
 	$order->save();
 }
@@ -773,7 +796,8 @@ function ayudawp_euw_add_status_order_note( $wc_order_id, $cpt_id, $status, $com
 		);
 	}
 
-	$order->add_order_note( $note, 0, false );
+	// Slashed for the same reason as the "request received" note above.
+	$order->add_order_note( wp_slash( $note ), 0, false );
 }
 
 /**
@@ -790,8 +814,10 @@ function ayudawp_euw_add_status_order_note( $wc_order_id, $cpt_id, $status, $com
  * Every order note is scanned, not only those of a request that still exists:
  * deleting the request, by hand or through the personal data eraser, removes
  * the link but leaves the note on the order. Only that "<" is encoded, so the
- * note reads the same, any real HTML in it is left alone, and running this
- * again changes nothing. Runs from the upgrade routine.
+ * note reads the same (in a note too long to grow it becomes a "[" instead),
+ * any real HTML in it is left alone, and running this again changes nothing.
+ * Called through ayudawp_euw_maybe_escape_stored_order_notes(), from the upgrade
+ * routine and from activation.
  *
  * @return int Number of notes rewritten.
  */
@@ -820,28 +846,80 @@ function ayudawp_euw_escape_stored_order_notes() {
 		foreach ( $notes as $note ) {
 
 			$last_id = (int) $note->comment_ID;
-			$escaped = preg_replace( '/<(?=\s)/', '&lt;', (string) $note->comment_content );
+			$content = (string) $note->comment_content;
 
-			if ( null === $escaped || $escaped === $note->comment_content ) {
-				continue;
-			}
+			// "&lt;" first, which reads as typed. It adds three bytes per "<", and
+			// comment_content is a TEXT column (65535 bytes): when the note no longer
+			// fits, wpdb writes nothing and returns false (wpdb::process_fields(),
+			// wp-includes/class-wpdb.php:2828-2855 in 7.1.5). The details had no length
+			// limit, so a note typed just under it would stay as it was for good, as the
+			// version is stored right after this pass. "[" takes the place of the "<"
+			// byte for byte, so it always fits, and it opens no tag.
+			foreach ( array( '&lt;', '[' ) as $replacement ) {
 
-			$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct write so no comment filter re-parses the note; cache cleared right after.
-				$wpdb->comments,
-				array( 'comment_content' => $escaped ),
-				array( 'comment_ID' => $last_id ),
-				array( '%s' ),
-				array( '%d' )
-			);
+				$escaped = preg_replace( '/<(?=\s)/', $replacement, $content );
 
-			if ( $updated ) {
-				clean_comment_cache( $last_id );
-				++$rewritten;
+				if ( null === $escaped || $escaped === $content ) {
+					break;
+				}
+
+				$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct write so no comment filter re-parses the note; cache cleared right after.
+					$wpdb->comments,
+					array( 'comment_content' => $escaped ),
+					array( 'comment_ID' => $last_id ),
+					array( '%s' ),
+					array( '%d' )
+				);
+
+				if ( false === $updated ) {
+					continue;
+				}
+
+				if ( $updated ) {
+					clean_comment_cache( $last_id );
+					++$rewritten;
+				}
+
+				break;
 			}
 		}
 	} while ( count( $notes ) === $batch );
 
 	return $rewritten;
+}
+
+/**
+ * Run the order-note clean-up only for a site that comes from before 2.4.4.
+ *
+ * The notes that can need it are the ones written up to 2.4.2, so a site that
+ * already ran this routine has nothing left to scan, and a scan over every
+ * comment of a large shop does not belong in each version change. The threshold
+ * is 2.4.4 and not 2.4.3 on purpose: up to 2.4.3, activating the plugin stored
+ * the new version without running the routine. That happened with the "Activate"
+ * link after replacing the plugin by hand or updating it while it was
+ * deactivated, and after deleting it and installing it again (uninstall.php
+ * removes the version and leaves the order notes). A site that reached 2.4.3
+ * that way is stored as 2.4.3 and was never cleaned, and the 2.4.3 pass also left
+ * a note that had no room to grow. One more pass for the sites that updated
+ * normally is the price of reaching those; from 2.4.4 on, a site that has been
+ * through this pass is skipped.
+ *
+ * `$from_version` is what the site had stored before this run, so it has to be
+ * read before the new version is written. A site that never stored one counts as
+ * old, activation included: it can be a reinstall.
+ *
+ * @param mixed $from_version Version stored before this run, or false if none.
+ * @return int Number of notes rewritten (0 when the site needs nothing).
+ */
+function ayudawp_euw_maybe_escape_stored_order_notes( $from_version ) {
+
+	$from_version = is_string( $from_version ) ? $from_version : '';
+
+	if ( '' !== $from_version && version_compare( $from_version, '2.4.4', '>=' ) ) {
+		return 0;
+	}
+
+	return ayudawp_euw_escape_stored_order_notes();
 }
 
 /**
@@ -1146,10 +1224,10 @@ function ayudawp_euw_render_account_requests() {
 						<td data-title="<?php esc_attr_e( 'Order', 'eu-withdrawal-compliance' ); ?>">
 							<?php if ( $order_id && function_exists( 'wc_get_endpoint_url' ) && function_exists( 'wc_get_page_permalink' ) ) : ?>
 								<a href="<?php echo esc_url( wc_get_endpoint_url( 'view-order', $order_id, wc_get_page_permalink( 'myaccount' ) ) ); ?>">
-									<?php echo esc_html( $order_ref ); ?>
+									<?php echo esc_html( ayudawp_euw_inert_brackets( $order_ref ) ); ?>
 								</a>
 							<?php else : ?>
-								<?php echo esc_html( '' !== $order_ref ? $order_ref : '—' ); ?>
+								<?php echo esc_html( '' !== $order_ref ? ayudawp_euw_inert_brackets( $order_ref ) : '—' ); ?>
 							<?php endif; ?>
 						</td>
 						<td data-title="<?php esc_attr_e( 'Scope', 'eu-withdrawal-compliance' ); ?>">

@@ -64,6 +64,37 @@ function ayudawp_euw_register_cpt() {
 add_action( 'init', 'ayudawp_euw_register_cpt' );
 
 /**
+ * Build the excerpt of a request without running its text as content.
+ *
+ * The details are typed by whoever sends the request. With no excerpt of its
+ * own, core builds one in wp_trim_excerpt(), hooked on get_the_excerpt at 10
+ * (wp-includes/default-filters.php:219 in 7.1.5): it runs strip_shortcodes(),
+ * which turns "[[tag]]" into "[tag]", and then the_content, which runs it
+ * (do_shortcode, default-filters.php:209). So in the extended view of the list of
+ * requests, a shortcode typed by a visitor ran in the session of whoever looked.
+ * This answers first with the text as text, and core leaves a filled excerpt
+ * alone. It is never empty, or core would go for the content again: a request
+ * without details, or whose stored markup holds no text, shows a dash.
+ *
+ * @param string       $excerpt Excerpt so far (the stored one, normally empty).
+ * @param WP_Post|null $post    Post the excerpt is asked for.
+ * @return string
+ */
+function ayudawp_euw_request_excerpt( $excerpt, $post = null ) {
+
+	$post = get_post( $post );
+
+	if ( ! $post || 'ayudawp_withdrawal' !== $post->post_type || '' !== trim( (string) $excerpt ) ) {
+		return $excerpt;
+	}
+
+	$text = wp_trim_words( $post->post_content );
+
+	return '' !== trim( $text ) ? $text : '—';
+}
+add_filter( 'get_the_excerpt', 'ayudawp_euw_request_excerpt', 9, 2 );
+
+/**
  * Register a custom status for processed withdrawals.
  */
 function ayudawp_euw_register_status() {
