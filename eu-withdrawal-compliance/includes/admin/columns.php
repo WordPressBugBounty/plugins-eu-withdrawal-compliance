@@ -46,9 +46,13 @@ function ayudawp_euw_admin_column_content( $column, $post_id ) {
 			break;
 
 		case 'ayudawp_euw_email':
-			$email = get_post_meta( $post_id, '_ayudawp_euw_email', true );
-			if ( $email ) {
-				printf( '<a href="mailto:%1$s">%1$s</a>', esc_attr( $email ) );
+			$email = (string) get_post_meta( $post_id, '_ayudawp_euw_email', true );
+			if ( '' !== $email ) {
+				printf(
+					'<a href="%1$s">%2$s</a>',
+					esc_url( ayudawp_euw_mailto_url( $email ) ),
+					esc_html( $email )
+				);
 			}
 			break;
 

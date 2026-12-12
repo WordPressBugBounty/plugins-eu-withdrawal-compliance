@@ -113,7 +113,11 @@ function ayudawp_euw_field_aria_invalid( $field, $errors ) {
  * What the form accepts depends on the shop. With WooCommerce active and the
  * "Accept unmatched requests" setting off, the reference has to resolve to an
  * order whose billing email is the one typed (ayudawp_euw_validate_wc_order()),
- * so the only thing to promise is the number from the confirmation email. Without
+ * so the only thing to promise is the number from the confirmation email. Two
+ * exceptions are left out of the line on purpose: an order with no billing email
+ * is registered unlinked whatever the setting says, and the
+ * ayudawp_euw_allow_unverified_order filter accepts any reference; neither is
+ * something to promise a customer who has the confirmation email. Without
  * WooCommerce, or with that setting on, any reference is registered (the second
  * one flagged as unverified for the shop to check by hand), so the line can say
  * that anything that lets the shop identify the contract will do. A field that is
@@ -138,25 +142,70 @@ function ayudawp_euw_order_help_text( $locked = false ) {
  * The form is a shortcode and it gives the customer their own text back. Core
  * runs do_shortcode() once, but a page builder that renders the shortcode inside
  * the_content leaves core to run it again over the result, and then "[tag]" typed
- * in a field runs in that visitor's own request. So "[" goes out as "&#091;":
- * do_shortcode() does not see it, unescape_invalid_shortcodes() only turns
- * "&#91;" back (wp-includes/shortcodes.php:574-577 in 7.1.5), and the browser
+ * in a field runs in that visitor's own request. So "[" goes out as "&#x5B;":
+ * do_shortcode() does not see it, unescape_invalid_shortcodes() only turns the
+ * decimal "&#91;" back (wp-includes/shortcodes.php:587 in 7.2), and the browser
  * shows and sends "[".
  *
+ * Hexadecimal and not "&#091;", which 2.4.4 used, because some of these values go
+ * through kses after being escaped (the details on the confirmation screen), and
+ * the kses of WordPress 7.2 rebuilds a decimal reference without its leading
+ * zeros: "&#091;" comes out as "&#91;", which unescape_invalid_shortcodes() turns
+ * into "[" for the next pass to run. It passes "&#x5B;" through as it is
+ * (wp-includes/kses.php:1312-1324 in 7.2), and so do the older kses and
+ * esc_html() and esc_attr() (wp_kses_normalize_entities3(), kses.php:3711).
+ *
+ * A reference the customer typed for "[" in any of its forms ("&#91;",
+ * "&#0091;", "&#x5b;") is rewritten the same way. Otherwise "&#91;" would get
+ * round it: esc_html() turns it into "&#091;" (wp_kses_normalize_entities2(),
+ * kses.php:3681) and the 7.2 kses back into "&#91;". The browser showed "[" for
+ * it already, so what the customer sees does not change. One without the
+ * semicolon is left alone: esc_html() encodes its "&" and it stays text.
+ *
  * Nothing else is touched: sanitize_text_field() stores a lone "<" as "&lt;", and
- * that has to be shown as "<" again. A "&#91;" the customer typed is not a way
- * round, because esc_attr() and esc_html() rewrite it as "&#091;"
- * (wp_kses_normalize_entities2(), wp-includes/kses.php:2301 in 7.1.5), so the
- * value must go through one of the two. esc_textarea() would show "&#091;" as
- * text: a textarea takes esc_html() with this, encoding every "&" before calling
- * it, which is what esc_textarea() did.
+ * that has to be shown as "<" again. A textarea does not use this function but
+ * ayudawp_euw_textarea_text(), which encodes every "&" and "#" first, so there a
+ * typed reference shows as typed.
  *
  * @param mixed $value Value as typed, not escaped.
  * @return string Value to pass to esc_attr() or esc_html().
  */
 function ayudawp_euw_inert_brackets( $value ) {
 
-	return str_replace( '[', '&#091;', (string) $value );
+	$value = (string) $value;
+	$typed = preg_replace( '/&#(?:0*91|[xX]0*5[bB]);/', '[', $value );
+
+	// Should the expression fail, every typed reference is shown as text instead.
+	if ( null === $typed ) {
+		$typed = str_replace( '&#', '&amp;#', $value );
+	}
+
+	return str_replace( '[', '&#x5B;', $typed );
+}
+
+/**
+ * A stored value ready for esc_html() inside a <textarea>.
+ *
+ * A textarea decodes character references, so the text goes in with every "&"
+ * encoded, as esc_textarea() does, and "[" inert as in
+ * ayudawp_euw_inert_brackets(), because this is a front-end screen too.
+ *
+ * Encoding "&" and then calling esc_html() only matches esc_textarea() when
+ * wp_kses_normalize_entities() handles numeric references before named ones, as
+ * WordPress 7.1 does. Older versions did it the other way round: "AT&#38;T"
+ * became "AT&amp;#38;T", "&amp;" was kept as an entity and the "#38;" behind it
+ * was read as a numeric reference again, so the field showed "AT&T", and a typed
+ * "&#60;b&#62;x&#60;/b&#62;" came back as a tag and was lost on the next submit.
+ * Encoding "#" as well leaves no numeric reference for that second step to find,
+ * in either order. A reference typed for "[" is shown as typed, because its "&"
+ * and "#" are encoded first.
+ *
+ * @param mixed $value Value as stored, not escaped.
+ * @return string Value to pass to esc_html().
+ */
+function ayudawp_euw_textarea_text( $value ) {
+
+	return str_replace( array( '&', '#', '[' ), array( '&amp;', '&#035;', '&#x5B;' ), (string) $value );
 }
 
 /**
@@ -246,9 +295,64 @@ function ayudawp_euw_print_field_error( $field, $errors, $error_code ) {
  */
 function ayudawp_euw_get_confirm_token() {
 
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the single-use token is the secret; nothing is written on this read.
-	return isset( $_GET['ayudawp_euw_confirm'] ) ? sanitize_text_field( wp_unslash( $_GET['ayudawp_euw_confirm'] ) ) : '';
+	return ayudawp_euw_get_token_arg( 'ayudawp_euw_confirm' );
 }
+
+/**
+ * Value of one of the three token query args of the form, if any.
+ *
+ * Single reader of ayudawp_euw_confirm (confirmation screen), ayudawp_euw_edit
+ * ("Edit data") and ayudawp_euw_recover (the form returned after an error). Each
+ * token is a random single-use secret held server-side and is what authorises
+ * its screen, so no nonce gates reading it: an invalid or expired token resolves
+ * to nothing and the caller falls back to the form. Any other name returns an
+ * empty string.
+ *
+ * @param string $name One of the three arg names.
+ * @return string Token, or an empty string.
+ */
+function ayudawp_euw_get_token_arg( $name ) {
+
+	if ( ! in_array( $name, array( 'ayudawp_euw_confirm', 'ayudawp_euw_edit', 'ayudawp_euw_recover' ), true ) ) {
+		return '';
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the single-use token is the secret; nothing is written on this read.
+	return isset( $_GET[ $name ] ) ? sanitize_text_field( wp_unslash( $_GET[ $name ] ) ) : '';
+}
+
+/**
+ * Keeps page caches away from the screens that show what a customer typed.
+ *
+ * The confirmation screen, "Edit data" and the form returned after an error
+ * print the details held in a short-lived transient (15 minutes, and 5 and
+ * single use for the error case). A page cache that stores those addresses,
+ * or one that ignores the query string and files them under the page itself,
+ * would keep a copy after the transient is gone and could serve it to the next
+ * visitor. So any request that carries one of the three tokens is marked as not
+ * cacheable: DONOTCACHEPAGE for the page-cache plugins that honour it, and the
+ * no-store headers of nocache_headers() for proxies and CDNs.
+ *
+ * Any non-empty token counts, valid or not: an expired one still renders a
+ * notice on the page, and that page must not be cached as the plain form either.
+ *
+ * @return void
+ */
+function ayudawp_euw_nocache_token_screens() {
+
+	if ( '' === ayudawp_euw_get_token_arg( 'ayudawp_euw_confirm' )
+		&& '' === ayudawp_euw_get_token_arg( 'ayudawp_euw_edit' )
+		&& '' === ayudawp_euw_get_token_arg( 'ayudawp_euw_recover' ) ) {
+		return;
+	}
+
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the name page-cache plugins read; a prefixed one would do nothing.
+	}
+
+	nocache_headers();
+}
+add_action( 'template_redirect', 'ayudawp_euw_nocache_token_screens', 1 );
 
 /**
  * Render the withdrawal form HTML directly to output.
@@ -400,8 +504,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 	// "Edit data" on the confirmation screen sends the customer back here with
 	// the pending token so the form is repopulated and editable. The transient
 	// is kept (resubmitting mints a fresh token) and expires on its own.
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the single-use token is the secret.
-	$edit_token = isset( $_GET['ayudawp_euw_edit'] ) ? sanitize_text_field( wp_unslash( $_GET['ayudawp_euw_edit'] ) ) : '';
+	$edit_token = ayudawp_euw_get_token_arg( 'ayudawp_euw_edit' );
 
 	if ( '' !== $edit_token ) {
 		$editing = get_transient( 'ayudawp_euw_pending_' . $edit_token );
@@ -432,8 +535,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 
 	// Restore the values from a failed validation attempt so the customer does
 	// not have to retype everything (see ayudawp_euw_redirect_with_error).
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the single-use token is the secret.
-	$recover_token = isset( $_GET['ayudawp_euw_recover'] ) ? sanitize_text_field( wp_unslash( $_GET['ayudawp_euw_recover'] ) ) : '';
+	$recover_token = ayudawp_euw_get_token_arg( 'ayudawp_euw_recover' );
 
 	if ( '' !== $recover_token ) {
 		$recovered = get_transient( 'ayudawp_euw_recover_' . $recover_token );
@@ -558,7 +660,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 
 			<div class="ayudawp-euw-field">
 				<label for="ayudawp_euw_details"><?php esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' ); ?></label>
-				<textarea id="ayudawp_euw_details" name="ayudawp_euw_details" rows="5" aria-describedby="ayudawp_euw_details_help"><?php echo esc_html( ayudawp_euw_inert_brackets( str_replace( '&', '&amp;', $prefill['details'] ) ) ); ?></textarea>
+				<textarea id="ayudawp_euw_details" name="ayudawp_euw_details" rows="5" aria-describedby="ayudawp_euw_details_help"><?php echo esc_html( ayudawp_euw_textarea_text( $prefill['details'] ) ); ?></textarea>
 				<small class="ayudawp-euw-help" id="ayudawp_euw_details_help"><?php esc_html_e( 'If you have selected partial withdrawal, list the products affected here.', 'eu-withdrawal-compliance' ); ?></small>
 			</div>
 

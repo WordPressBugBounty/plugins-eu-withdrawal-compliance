@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.4.4
+Stable tag: 2.4.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -334,6 +334,21 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 
 == Changelog ==
 
+= 2.4.5 =
+Security release for WordPress 7.2: shortcodes typed in the withdrawal form no longer run with a page builder. On a network activation, subsite editors no longer get the requests. Also retries the order note clean-up and hardens the CSV export, the email link and the Reply-To.
+
+* Fix: Security. On WordPress 7.2, with a page builder that runs shortcodes once more, a shortcode typed in the details of the form could run on the confirmation screen: the new HTML filter of WordPress 7.2 undid the protection added in 2.4.4. Brackets are now written in a form that survives it, and an encoded bracket typed in the form is treated as a bracket.
+* Fix: The note from the shop shown in My Account no longer runs shortcodes with a page builder.
+* Fix: Multisite. With the plugin activated for the whole network, the editors of every subsite got access to the withdrawal requests, because each subsite was set up as if it were updating from a version without its own permissions. A subsite that never had the plugin now starts like a new install, with access for administrators only. Subsites already set up keep the roles shown in the Permissions section of the settings: check them there.
+* Fix: If the database failed during the clean-up of order notes that runs on update, that pass was counted as done. It now tries again every hour, up to 24 times.
+* Fix: The CSV export of requests also neutralizes a formula after a semicolon or a comma, with spaces or quotes in between, for spreadsheets that split on ";".
+* Fix: The email link in the requests list can no longer carry hidden copies or other fields taken from a crafted address, and it keeps every character an address may have.
+* Fix: A customer name with commas and an address in angle brackets can no longer add recipients to the Reply-To of the shop notification, and a lone "<" in the name no longer shows up as an HTML entity.
+* Fix: On older WordPress versions, such as 6.0, the details box of the form shown again for editing could turn a character reference typed by the customer into the character it stands for. It now shows exactly what was typed.
+* Fix: The screens of the form that show what the customer typed (the confirmation, "Edit data" and the form returned after an error) now tell page caches, proxies and CDNs not to store them. A cache that kept those addresses could show the details after they expired and, if it ignores the query string, to the next visitor of the page.
+* Fix: The help text of the comment for the customer no longer says that it is not stored: it is kept, shown to the customer in My Account and included in the personal data export.
+* Fix: Right-to-left languages: the admin screens of the plugin now mirror their margins, indents and borders.
+
 = 2.4.4 =
 Security release: closes ways for a visitor to run shortcodes through the withdrawal form on sites with a page builder, and cleans order notes that 2.4.3 could leave behind. Update as soon as possible. Also keeps backslashes typed in the form.
 
@@ -389,8 +404,8 @@ For older changelog entries, please check the [changelog.txt](https://plugins.sv
 
 == Upgrade Notice ==
 
-= 2.4.4 =
-Security release: closes ways for a visitor to run shortcodes through the withdrawal form on sites with a page builder, and cleans order notes that 2.4.3 could leave behind. Update as soon as possible. Also keeps backslashes typed in the form.
+= 2.4.5 =
+Security release for WordPress 7.2: shortcodes typed in the withdrawal form no longer run with a page builder. On a network activation, subsite editors no longer get the requests. Also retries the order note clean-up and hardens the CSV export, the email link and the Reply-To.
 
 == Support ==
 

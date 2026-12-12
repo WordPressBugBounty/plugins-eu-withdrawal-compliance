@@ -60,8 +60,9 @@ a.ayudawp-euw-status:hover {
 
 .ayudawp-euw-meta-table th {
 	width: 180px;
-	text-align: left;
-	padding: 0.6rem 0.75rem 0.6rem 0;
+	text-align: start;
+	padding-block: 0.6rem;
+	padding-inline: 0 0.75rem;
 	color: #1a1a1a;
 	font-weight: 600;
 	vertical-align: top;
@@ -167,7 +168,7 @@ a.ayudawp-euw-status:hover {
 
 .ayudawp-euw-excluded-items {
 	margin: 0 0 8px;
-	padding-left: 1.25em;
+	padding-inline-start: 1.25em;
 	color: #1d2327;
 }
 
@@ -195,7 +196,7 @@ a.ayudawp-euw-status:hover {
 .form-field.ayudawp-euw-status-description-row {
 	margin-top: -8px;
 	margin-bottom: 1em;
-	padding-left: 162px; /* matches WooCommerce .form-field label width */
+	padding-inline-start: 162px; /* matches WooCommerce .form-field label width */
 }
 
 .form-field.ayudawp-euw-status-description-row .description {
@@ -208,7 +209,7 @@ a.ayudawp-euw-status:hover {
 @media (max-width: 782px) {
 
 	.form-field.ayudawp-euw-status-description-row {
-		padding-left: 0;
+		padding-inline-start: 0;
 	}
 }
 
@@ -254,8 +255,8 @@ a.ayudawp-euw-status:hover {
    ========================================================================== */
 
 .ayudawp-euw-link-howto {
-	margin-left: 1.25em;
-	padding-left: 0;
+	margin-inline-start: 1.25em;
+	padding-inline-start: 0;
 }
 
 .ayudawp-euw-link-howto > li {
@@ -468,7 +469,7 @@ a.ayudawp-euw-status:hover {
 	border-radius: 10px;
 	font-weight: 400;
 	vertical-align: middle;
-	margin-left: 4px;
+	margin-inline-start: 4px;
 }
 
 .ayudawp-euw-badge--recommended {
@@ -510,13 +511,13 @@ a.ayudawp-euw-status:hover {
 
 /* Recommendation of a sibling plugin of the AyudaWP family, with the same look
    VigIA gives its recommendation of Visibility: orange while the sibling is not
-   active, blue once it is. Only the left border is drawn: the other sides have
+   active, blue once it is. Only the start border is drawn (left, or right in RTL): the other sides have
    no style, so border-color only paints that one. */
 .ayudawp-euw-notice {
 	margin: 16px 0 0;
 	padding: 12px 15px;
-	border-left-width: 4px;
-	border-left-style: solid;
+	border-inline-start-width: 4px;
+	border-inline-start-style: solid;
 }
 
 .ayudawp-euw-notice p {

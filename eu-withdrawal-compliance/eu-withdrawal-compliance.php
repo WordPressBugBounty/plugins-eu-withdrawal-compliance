@@ -3,7 +3,7 @@
  * Plugin Name:       EU Withdrawal and Legal Guarantee Compliance
  * Plugin URI:        https://servicios.ayudawp.com
  * Description:       Free EU consumer-rights toolkit: withdrawal function (Directive 2023/2673) and the harmonised legal guarantee notice (Directive 2024/825), checkout consents, Annex I.B model form, Article 16 exclusions, SHA-256 proof, native GDPR integration.
- * Version:           2.4.4
+ * Version:           2.4.5
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Fernando Tellado
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'AYUDAWP_EUW_VERSION', '2.4.4' );
+define( 'AYUDAWP_EUW_VERSION', '2.4.5' );
 define( 'AYUDAWP_EUW_FILE', __FILE__ );
 define( 'AYUDAWP_EUW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AYUDAWP_EUW_URL', plugin_dir_url( __FILE__ ) );
@@ -199,6 +199,38 @@ function ayudawp_euw_deactivate() {
 register_deactivation_hook( __FILE__, 'ayudawp_euw_deactivate' );
 
 /**
+ * Whether this site had the plugin before the current run.
+ *
+ * The upgrade routine also runs where the plugin was never installed: on each
+ * subsite of a network activation, because register_activation_hook() only runs
+ * on the site where the network admin clicked, and anywhere the plugin is
+ * switched on without its activation hook. Those sites store no version. Neither
+ * did 1.0.0, so a site without one still counts as a previous install when it
+ * already holds withdrawal requests.
+ *
+ * @param mixed $stored_version The ayudawp_euw_version option read before this run.
+ * @return bool
+ */
+function ayudawp_euw_had_previous_install( $stored_version ) {
+
+	if ( is_string( $stored_version ) && '' !== $stored_version ) {
+		return true;
+	}
+
+	$existing = get_posts(
+		array(
+			'post_type'     => 'ayudawp_withdrawal',
+			'post_status'   => 'any',
+			'numberposts'   => 1,
+			'fields'        => 'ids',
+			'no_found_rows' => true,
+		)
+	);
+
+	return ! empty( $existing );
+}
+
+/**
  * Upgrade routine: runs once after the plugin version changes.
  *
  * Runs at init priority 100 (after add_rewrite_endpoint registers our
@@ -226,8 +258,11 @@ function ayudawp_euw_maybe_flush_rewrite_rules() {
 	// Set up the scoped CPT capabilities on upgrade. The first run seeds the
 	// Permissions option from the roles that could see requests before (those
 	// with edit_others_posts), so an existing site keeps its current access
-	// until the admin tightens it from the new Permissions section.
-	ayudawp_euw_setup_capabilities( true );
+	// until the admin tightens it from the Permissions section. Only a site that
+	// had the plugin before is seeded: a subsite of a network activation reaches
+	// this routine without ever having had it (the activation hook runs on the
+	// main site only), and seeding there gave its editors the requests.
+	ayudawp_euw_setup_capabilities( ayudawp_euw_had_previous_install( $stored_version ) );
 
 	// Drop the settings that merely store a bundled default text, so those
 	// texts go back to following the language of each visitor. Installs

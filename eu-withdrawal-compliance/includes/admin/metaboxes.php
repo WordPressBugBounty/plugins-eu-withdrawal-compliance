@@ -415,17 +415,17 @@ function ayudawp_euw_metabox_status( $post ) {
 	echo '<label for="ayudawp_euw_status_comment"><strong>' . esc_html__( 'Comments for the customer', 'eu-withdrawal-compliance' ) . '</strong></label><br>';
 	echo '<textarea name="ayudawp_euw_status_comment" id="ayudawp_euw_status_comment" rows="4" style="width:100%" placeholder="' . esc_attr__( 'Will be included in the email sent to the customer when the status changes.', 'eu-withdrawal-compliance' ) . '"></textarea>';
 	echo '</p>';
-	echo '<p class="description">' . esc_html__( 'Required when rejecting a request, optional when marking as completed. Not stored — sent in the email and saved to the order note.', 'eu-withdrawal-compliance' ) . '</p>';
+	echo '<p class="description">' . esc_html__( 'Required when rejecting a request, optional when marking as completed. Sent in the email, added to the order note and shown to the customer in My Account next to the status.', 'eu-withdrawal-compliance' ) . '</p>';
 }
 
 /**
  * Save status changes from the metabox.
  *
  * Detects status transitions and triggers side effects: linked WC order note
- * and a customer email. The free-form admin comment is forwarded to the
- * customer email and the order note, but is not persisted as post meta — we
- * deliberately keep it ephemeral to avoid stockpiling per-request comment
- * history outside the audit trail (order notes already serve that purpose).
+ * and a customer email. The free-form admin comment goes to the customer email
+ * and the order note, and the latest one is kept in _ayudawp_euw_status_comment:
+ * My Account shows it next to the status and the personal data exporter
+ * includes it. Only the latest is kept; the order notes are the history.
  *
  * @param int $post_id Post ID.
  */

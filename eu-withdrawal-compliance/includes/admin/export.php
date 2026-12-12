@@ -279,6 +279,14 @@ function ayudawp_euw_stream_csv( $posts, $include_pii = false ) {
  * starts with a formula trigger is prefixed with a single quote to stop
  * spreadsheet apps from executing it.
  *
+ * The start of the value is not the only start of a cell. The file is separated
+ * by commas, but a spreadsheet set up for ";" (the default where the decimal
+ * mark is a comma, as in most of the EU) splits each line on ";" and ignores the
+ * quotes that do not open a field, so "Ana;=1+1" puts "=1+1" in a cell of its
+ * own. A trigger after ";", ",", a tab or a line break, spaces or double quotes
+ * between allowed, gets the same quote: in Ana;"=1+1 the quote sits between
+ * the separator and the "=".
+ *
  * @param mixed $value Cell value.
  * @return string Safe cell value.
  */
@@ -290,5 +298,7 @@ function ayudawp_euw_csv_escape( $value ) {
 		$value = "'" . $value;
 	}
 
-	return $value;
+	$inner = preg_replace( '/([;,\t\r\n][ "]*)(?=[=+\-@])/', '$1\'', $value );
+
+	return null === $inner ? $value : $inner;
 }

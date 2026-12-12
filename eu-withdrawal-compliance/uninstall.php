@@ -85,6 +85,10 @@ foreach ( $ayudawp_euw_options as $ayudawp_euw_option ) {
 // long and named after the token, so they are left to expire.
 delete_transient( 'ayudawp_euw_shop_sells_goods' );
 
+// A retry of the order-note clean-up left pending by a failed pass. Without the
+// plugin nothing would run it, and WP-Cron would drop it when due anyway.
+wp_unschedule_hook( 'ayudawp_euw_retry_order_notes' );
+
 // Remove the custom capabilities the plugin granted to roles: they live in the
 // wp_user_roles option, so they would otherwise outlive the plugin. On a
 // reinstall the activation routine re-seeds them from scratch, admin-only.

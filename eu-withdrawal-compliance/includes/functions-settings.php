@@ -1774,11 +1774,11 @@ function ayudawp_euw_exclusions_section_callback() {
 	<p>
 		<a href="<?php echo esc_url( $categories_url ); ?>" target="_blank" rel="noopener noreferrer" class="button button-secondary">
 			<?php esc_html_e( 'Open product categories', 'eu-withdrawal-compliance' ); ?>
-			<span class="dashicons dashicons-external" aria-hidden="true" style="font-size:14px;line-height:1.4;vertical-align:middle;margin-left:4px;"></span>
+			<span class="dashicons dashicons-external" aria-hidden="true" style="font-size:14px;line-height:1.4;vertical-align:middle;margin-inline-start:4px;"></span>
 		</a>
 		<a href="<?php echo esc_url( $products_url ); ?>" target="_blank" rel="noopener noreferrer" class="button button-secondary">
 			<?php esc_html_e( 'Open products list', 'eu-withdrawal-compliance' ); ?>
-			<span class="dashicons dashicons-external" aria-hidden="true" style="font-size:14px;line-height:1.4;vertical-align:middle;margin-left:4px;"></span>
+			<span class="dashicons dashicons-external" aria-hidden="true" style="font-size:14px;line-height:1.4;vertical-align:middle;margin-inline-start:4px;"></span>
 		</a>
 	</p>
 	<p class="description">

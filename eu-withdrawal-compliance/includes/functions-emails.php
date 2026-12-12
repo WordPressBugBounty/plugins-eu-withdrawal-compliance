@@ -28,6 +28,52 @@ function ayudawp_euw_status_email_defaults() {
 }
 
 /**
+ * A name ready to go in front of an address in a mail header.
+ *
+ * wp_mail() splits the Reply-To header on every comma and reads each piece as
+ * "name <address>" (wp-includes/pluggable.php:380 and :483 in 7.2), so a name
+ * with a comma and "< address >" in it, which sanitize_text_field() keeps when
+ * the "<" is followed by a space, added a recipient of its own. Commas, angle
+ * brackets, double quotes and semicolons go; the name only labels the address.
+ * The entities the sanitizer leaves behind ("&lt;" for a "<" with no ">", and
+ * "&amp;" or "&#039;" in that same stretch) are decoded first, or dropping the
+ * semicolon showed "Ana <3" as "Ana &lt 3". Only those five are decoded, so no
+ * line break can come back.
+ *
+ * @param mixed $name Name as stored.
+ * @return string Display name, possibly empty.
+ */
+function ayudawp_euw_header_display_name( $name ) {
+
+	$name = wp_specialchars_decode( sanitize_text_field( (string) $name ), ENT_QUOTES );
+	$name = str_replace( array( ',', ';', '<', '>', '"' ), ' ', $name );
+
+	return trim( (string) preg_replace( '/\s+/', ' ', $name ) );
+}
+
+/**
+ * A mailto: link for an address someone typed in the public form.
+ *
+ * is_email() allows "?", "&", "#" and "%" in the local part, and in a mailto:
+ * link "?" starts the header fields, so "a?bcc=x%40example.org&z=1@example.com"
+ * passes and a reply from the requests list sent a blind copy to x@example.org.
+ * Percent-encoded (RFC 6068), those characters are part of the address again.
+ * So are "{", "}", "^" and "`": is_email() allows them too, and esc_url() would
+ * drop them, so "a{b}@example.com" linked to "ab@example.com".
+ *
+ * @param string $email Address, not escaped.
+ * @return string URL to pass to esc_url().
+ */
+function ayudawp_euw_mailto_url( $email ) {
+
+	return 'mailto:' . str_replace(
+		array( '%', '?', '&', '#', '{', '}', '^', '`' ),
+		array( '%25', '%3F', '%26', '%23', '%7B', '%7D', '%5E', '%60' ),
+		(string) $email
+	);
+}
+
+/**
  * Run a wp_mail() call with the plugin's configured From name/address applied.
  *
  * The wp_mail_from / wp_mail_from_name filters are global, so (like WooCommerce)
@@ -358,7 +404,7 @@ function ayudawp_euw_send_admin_email( $post_id, $name, $email, $order, $scope, 
 	$message = implode( "\r\n", (array) $lines );
 
 	// Sanitize the Reply-To header values to prevent CRLF header injection.
-	$clean_name  = sanitize_text_field( $name );
+	$clean_name  = ayudawp_euw_header_display_name( $name );
 	$clean_email = sanitize_email( $email );
 
 	$headers = array( 'Content-Type: text/plain; charset=UTF-8' );

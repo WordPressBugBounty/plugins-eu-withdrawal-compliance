@@ -817,9 +817,14 @@ function ayudawp_euw_add_status_order_note( $wc_order_id, $cpt_id, $status, $com
  * note reads the same (in a note too long to grow it becomes a "[" instead),
  * any real HTML in it is left alone, and running this again changes nothing.
  * Called through ayudawp_euw_maybe_escape_stored_order_notes(), from the upgrade
- * routine and from activation.
+ * routine and from activation, and from the retry that a failed pass schedules.
  *
- * @return int Number of notes rewritten.
+ * A failed pass says so instead of passing for "nothing left": up to 2.4.4 a
+ * SELECT that failed came back as an empty batch, the loop ended there and the
+ * caller stored the new version, so the rest of the notes were never looked at.
+ *
+ * @return int|false Number of notes rewritten, or false when the pass could not
+ *                   finish (a query failed, or a note could not be written).
  */
 function ayudawp_euw_escape_stored_order_notes() {
 
@@ -828,6 +833,7 @@ function ayudawp_euw_escape_stored_order_notes() {
 	$rewritten = 0;
 	$last_id   = 0;
 	$batch     = 500;
+	$complete  = true;
 
 	do {
 		// One-off upgrade scan over core tables, in batches by ID; no API lists notes across orders.
@@ -841,12 +847,27 @@ function ayudawp_euw_escape_stored_order_notes() {
 			)
 		);
 
-		$notes = (array) $notes;
+		// A failed query comes back as an empty array and not as null, because
+		// query() empties last_result and last_error before it runs
+		// (wp-includes/class-wpdb.php:1921-1922 and :2214 in 7.1.5): the error is the
+		// only thing that tells a failure from a scan with nothing left.
+		if ( '' !== $wpdb->last_error || ! is_array( $notes ) ) {
+			return false;
+		}
 
 		foreach ( $notes as $note ) {
 
+			// Rows this query did not produce: with the connection not ready, query()
+			// returns before emptying last_result (class-wpdb.php:2215), which still
+			// holds whatever ran before. A row that does not move past the last ID
+			// would also repeat the same batch for ever.
+			if ( ! isset( $note->comment_ID, $note->comment_content ) || (int) $note->comment_ID <= $last_id ) {
+				return false;
+			}
+
 			$last_id = (int) $note->comment_ID;
 			$content = (string) $note->comment_content;
+			$written = false;
 
 			// "&lt;" first, which reads as typed. It adds three bytes per "<", and
 			// comment_content is a TEXT column (65535 bytes): when the note no longer
@@ -859,7 +880,12 @@ function ayudawp_euw_escape_stored_order_notes() {
 
 				$escaped = preg_replace( '/<(?=\s)/', $replacement, $content );
 
-				if ( null === $escaped || $escaped === $content ) {
+				if ( null === $escaped ) {
+					break;
+				}
+
+				if ( $escaped === $content ) {
+					$written = true;
 					break;
 				}
 
@@ -880,13 +906,56 @@ function ayudawp_euw_escape_stored_order_notes() {
 					++$rewritten;
 				}
 
+				$written = true;
 				break;
+			}
+
+			// "[" fits byte for byte, so a note left unwritten with both is a failed
+			// write: the scan goes on with the others and the pass is not done.
+			if ( ! $written ) {
+				$complete = false;
 			}
 		}
 	} while ( count( $notes ) === $batch );
 
-	return $rewritten;
+	return $complete ? $rewritten : false;
 }
+
+/**
+ * Schedule one more clean-up of order notes, an hour from now.
+ *
+ * The version is stored even when the pass fails, so the rest of the upgrade
+ * routine (rewrite rules, capabilities) does not run again on every request
+ * while the database keeps failing; the notes get their own retry instead, one
+ * per hour and 24 at most. A WP-Cron event lives in the cron option, which is
+ * autoloaded, so no request pays a query for it.
+ *
+ * @param int $attempt Number of the attempt to schedule, from 1.
+ * @return bool Whether an attempt was scheduled.
+ */
+function ayudawp_euw_schedule_notes_retry( $attempt ) {
+
+	$attempt = absint( $attempt );
+
+	if ( $attempt < 1 || $attempt > 24 ) {
+		return false;
+	}
+
+	return true === wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ayudawp_euw_retry_order_notes', array( $attempt ) );
+}
+
+/**
+ * Run a scheduled retry of the order-note clean-up, and schedule the next one if it fails again.
+ *
+ * @param int $attempt Number of this attempt.
+ */
+function ayudawp_euw_retry_order_notes( $attempt = 1 ) {
+
+	if ( false === ayudawp_euw_escape_stored_order_notes() ) {
+		ayudawp_euw_schedule_notes_retry( absint( $attempt ) + 1 );
+	}
+}
+add_action( 'ayudawp_euw_retry_order_notes', 'ayudawp_euw_retry_order_notes' );
 
 /**
  * Run the order-note clean-up only for a site that comes from before 2.4.4.
@@ -908,8 +977,11 @@ function ayudawp_euw_escape_stored_order_notes() {
  * read before the new version is written. A site that never stored one counts as
  * old, activation included: it can be a reinstall.
  *
+ * A pass that cannot finish schedules a retry (ayudawp_euw_schedule_notes_retry()).
+ *
  * @param mixed $from_version Version stored before this run, or false if none.
- * @return int Number of notes rewritten (0 when the site needs nothing).
+ * @return int|false Number of notes rewritten (0 when the site needs nothing), or
+ *                   false when the pass failed and a retry was asked for.
  */
 function ayudawp_euw_maybe_escape_stored_order_notes( $from_version ) {
 
@@ -919,7 +991,13 @@ function ayudawp_euw_maybe_escape_stored_order_notes( $from_version ) {
 		return 0;
 	}
 
-	return ayudawp_euw_escape_stored_order_notes();
+	$rewritten = ayudawp_euw_escape_stored_order_notes();
+
+	if ( false === $rewritten ) {
+		ayudawp_euw_schedule_notes_retry( 1 );
+	}
+
+	return $rewritten;
 }
 
 /**
@@ -1258,7 +1336,10 @@ function ayudawp_euw_render_account_requests() {
 										printf(
 											/* translators: %s: note written by the shop when resolving the request. */
 											esc_html__( 'Note from the shop: %s', 'eu-withdrawal-compliance' ),
-											esc_html( $comment )
+											// Written by whoever manages requests, who may lack unfiltered_html
+											// (or be the admin of one site of a network), and this screen can be
+											// rendered by a page builder that runs shortcodes once more.
+											esc_html( ayudawp_euw_inert_brackets( $comment ) )
 										);
 										?>
 									</span>
