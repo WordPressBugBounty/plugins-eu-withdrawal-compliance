@@ -52,6 +52,65 @@ function ayudawp_euw_header_display_name( $name ) {
 }
 
 /**
+ * A value someone typed, ready for a line of a plain-text email.
+ *
+ * sanitize_text_field() and sanitize_textarea_field() turn a "<" with no ">"
+ * after it into "&lt;", together with any "&" or quote in that same stretch
+ * (wp_pre_kses_less_than()). That is right for HTML and reads as "&lt;" in a
+ * plain-text email, so "size <40" reached the customer as "size &lt;40".
+ * Only those five references are undone, so nothing else comes back: no line
+ * break and no other character.
+ *
+ * "&lt;" stays encoded in front of a letter, "/", "!" or "?", because that is
+ * how a tag starts: someone who types "&lt;a href=...&gt;" literally (the
+ * sanitizer leaves it as typed) would otherwise get a real tag in front of a
+ * plugin that wraps plain-text emails in HTML without escaping them. What the
+ * sanitizer encodes after a "<" never starts that way, or it would have been a
+ * tag and been stripped, so "size <40" and "Ana <3" come back as typed.
+ *
+ * @param mixed $value Value as collected or stored.
+ * @return string
+ */
+function ayudawp_euw_email_text( $value ) {
+
+	$value = (string) preg_replace( '/&lt;(?![A-Za-z\/!?])/', '<', (string) $value );
+
+	return str_replace( array( '&gt;', '&quot;', '&#039;', '&amp;' ), array( '>', '"', "'", '&' ), $value );
+}
+
+/**
+ * The subject of an email the plugin sends, after the ayudawp_euw_email_subject filter.
+ *
+ * @param string $subject Default subject, translated.
+ * @param string $type    Which email: customer_receipt, admin_notification,
+ *                        status_accepted, status_rejected or status_completed.
+ * @param array  $context What the email is about: request_id and order.
+ * @return string The filtered subject on one line, or the default when the
+ *                filter gives back something empty or not a string.
+ */
+function ayudawp_euw_email_subject( $subject, $type, $context = array() ) {
+
+	/**
+	 * Filter the subject of an email the plugin sends.
+	 *
+	 * The subject goes out as plain text. Line breaks are turned into spaces.
+	 *
+	 * @param string $subject Default subject, translated, with the site name.
+	 * @param string $type    customer_receipt, admin_notification, status_accepted,
+	 *                        status_rejected or status_completed.
+	 * @param array  $context request_id (int) and order (the reference the
+	 *                        customer typed, plain text).
+	 */
+	$filtered = apply_filters( 'ayudawp_euw_email_subject', $subject, $type, $context );
+
+	if ( ! is_string( $filtered ) || '' === trim( $filtered ) ) {
+		return $subject;
+	}
+
+	return trim( str_replace( array( "\r", "\n" ), ' ', $filtered ) );
+}
+
+/**
  * A mailto: link for an address someone typed in the public form.
  *
  * is_email() allows "?", "&", "#" and "%" in the local part, and in a mailto:
@@ -143,10 +202,17 @@ function ayudawp_euw_send_customer_email( $email, $name, $order, $scope, $receip
 
 	$site_name = ayudawp_euw_get_site_name();
 
-	$subject = sprintf(
-		/* translators: %s: site name. */
-		__( '[%s] We received your withdrawal request', 'eu-withdrawal-compliance' ),
-		$site_name
+	$subject = ayudawp_euw_email_subject(
+		sprintf(
+			/* translators: %s: site name. */
+			__( '[%s] We received your withdrawal request', 'eu-withdrawal-compliance' ),
+			$site_name
+		),
+		'customer_receipt',
+		array(
+			'request_id' => (int) $request_id,
+			'order'      => ayudawp_euw_email_text( $order ),
+		)
 	);
 
 	$scope_label = ( 'partial' === $scope )
@@ -157,24 +223,24 @@ function ayudawp_euw_send_customer_email( $email, $name, $order, $scope, $receip
 		sprintf(
 			/* translators: %s: customer name. */
 			__( 'Hi %s,', 'eu-withdrawal-compliance' ),
-			$name
+			ayudawp_euw_email_text( $name )
 		),
 		'',
 		__( 'We have received and registered your withdrawal request. This message is your acknowledgement of receipt on a durable medium, as required by EU consumer law. Please keep it as proof.', 'eu-withdrawal-compliance' ),
 		'',
 		__( 'Content of your declaration:', 'eu-withdrawal-compliance' ),
-		sprintf( '- %s: %s', __( 'Name', 'eu-withdrawal-compliance' ), $name ),
-		sprintf( '- %s: %s', __( 'Order', 'eu-withdrawal-compliance' ), $order ),
+		sprintf( '- %s: %s', __( 'Name', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $name ) ),
+		sprintf( '- %s: %s', __( 'Order', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $order ) ),
 	);
 
 	if ( '' !== $date ) {
-		$lines[] = sprintf( '- %s: %s', __( 'Order date', 'eu-withdrawal-compliance' ), $date );
+		$lines[] = sprintf( '- %s: %s', __( 'Order date', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $date ) );
 	}
 
 	$lines[] = sprintf( '- %s: %s', __( 'Scope', 'eu-withdrawal-compliance' ), $scope_label );
 
 	if ( '' !== $details ) {
-		$lines[] = sprintf( '- %s: %s', __( 'Affected products / additional information', 'eu-withdrawal-compliance' ), $details );
+		$lines[] = sprintf( '- %s: %s', __( 'Affected products / additional information', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $details ) );
 	}
 
 	$submitted_display = ayudawp_euw_format_datetime( $submitted_at );
@@ -272,14 +338,23 @@ function ayudawp_euw_send_admin_email( $post_id, $name, $email, $order, $scope, 
 			/* translators: 1: site name, 2: order number. */
 			__( '[%1$s] New withdrawal request (unverified) — order %2$s', 'eu-withdrawal-compliance' ),
 			$site_name,
-			$order
+			ayudawp_euw_email_text( $order )
 		)
 		: sprintf(
 			/* translators: 1: site name, 2: order number. */
 			__( '[%1$s] New withdrawal request — order %2$s', 'eu-withdrawal-compliance' ),
 			$site_name,
-			$order
+			ayudawp_euw_email_text( $order )
 		);
+
+	$subject = ayudawp_euw_email_subject(
+		$subject,
+		'admin_notification',
+		array(
+			'request_id' => (int) $post_id,
+			'order'      => ayudawp_euw_email_text( $order ),
+		)
+	);
 
 	$scope_label = ( 'partial' === $scope )
 		? __( 'Partial withdrawal', 'eu-withdrawal-compliance' )
@@ -301,13 +376,13 @@ function ayudawp_euw_send_admin_email( $post_id, $name, $email, $order, $scope, 
 	$lines = array(
 		__( 'A new withdrawal request has just been submitted.', 'eu-withdrawal-compliance' ),
 		'',
-		sprintf( '%s: %s', __( 'Customer', 'eu-withdrawal-compliance' ), $name ),
+		sprintf( '%s: %s', __( 'Customer', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $name ) ),
 		sprintf( '%s: %s', __( 'Email', 'eu-withdrawal-compliance' ), $email ),
-		sprintf( '%s: %s', __( 'Order', 'eu-withdrawal-compliance' ), $order ),
+		sprintf( '%s: %s', __( 'Order', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $order ) ),
 		sprintf( '%s: %s', __( 'Scope', 'eu-withdrawal-compliance' ), $scope_label ),
 		'',
 		__( 'Details:', 'eu-withdrawal-compliance' ),
-		( ! empty( $details ) ? $details : __( '(empty)', 'eu-withdrawal-compliance' ) ),
+		( ! empty( $details ) ? ayudawp_euw_email_text( $details ) : __( '(empty)', 'eu-withdrawal-compliance' ) ),
 	);
 
 	if ( '' !== $unverified ) {
@@ -385,6 +460,11 @@ function ayudawp_euw_send_admin_email( $post_id, $name, $email, $order, $scope, 
 	 * into HTML, or prints these values anywhere else, it has to escape them for
 	 * that place (esc_html(), esc_attr(), esc_url()...).
 	 *
+	 * The values in `$context` are as stored, so a "<" with no ">" after it reads
+	 * "&lt;". The lines are already prepared for a plain-text email by
+	 * ayudawp_euw_email_text(), which turns those references back into what the
+	 * customer typed.
+	 *
 	 * @param array $lines   Lines of the notification body.
 	 * @param array $context Request context: post_id, name, email, order, scope, details (plain text, not escaped).
 	 */
@@ -459,6 +539,15 @@ function ayudawp_euw_send_status_email( $email, $name, $order, $status, $comment
 		return;
 	}
 
+	$subject = ayudawp_euw_email_subject(
+		$subjects[ $status ],
+		'status_' . $status,
+		array(
+			'request_id' => (int) $request_id,
+			'order'      => ayudawp_euw_email_text( $order ),
+		)
+	);
+
 	// Admins can override each status body in Settings; an empty field falls back
 	// to the bundled default. The order number and sign-off below are always
 	// appended in code, so the editable text is only the lead paragraph.
@@ -473,18 +562,18 @@ function ayudawp_euw_send_status_email( $email, $name, $order, $status, $comment
 		sprintf(
 			/* translators: %s: customer name. */
 			__( 'Hi %s,', 'eu-withdrawal-compliance' ),
-			$name
+			ayudawp_euw_email_text( $name )
 		),
 		'',
 		$body,
 		'',
-		sprintf( '%s: %s', __( 'Order', 'eu-withdrawal-compliance' ), $order ),
+		sprintf( '%s: %s', __( 'Order', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $order ) ),
 	);
 
 	if ( '' !== $comment ) {
 		$lines[] = '';
 		$lines[] = __( 'Additional information from our team:', 'eu-withdrawal-compliance' );
-		$lines[] = $comment;
+		$lines[] = ayudawp_euw_email_text( $comment );
 	}
 
 	$account_url = ayudawp_euw_get_customer_requests_url( $email, $request_id );
@@ -507,8 +596,8 @@ function ayudawp_euw_send_status_email( $email, $name, $order, $status, $comment
 	$headers = array( 'Content-Type: text/plain; charset=UTF-8' );
 
 	ayudawp_euw_with_sender(
-		static function () use ( $email, $subjects, $status, $message, $headers ) {
-			return wp_mail( $email, $subjects[ $status ], $message, $headers );
+		static function () use ( $email, $subject, $message, $headers ) {
+			return wp_mail( $email, $subject, $message, $headers );
 		}
 	);
 }

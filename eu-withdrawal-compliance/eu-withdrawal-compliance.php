@@ -3,7 +3,7 @@
  * Plugin Name:       EU Withdrawal and Legal Guarantee Compliance
  * Plugin URI:        https://servicios.ayudawp.com
  * Description:       Free EU consumer-rights toolkit: withdrawal function (Directive 2023/2673) and the harmonised legal guarantee notice (Directive 2024/825), checkout consents, Annex I.B model form, Article 16 exclusions, SHA-256 proof, native GDPR integration.
- * Version:           2.4.5
+ * Version:           2.4.6
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Fernando Tellado
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'AYUDAWP_EUW_VERSION', '2.4.5' );
+define( 'AYUDAWP_EUW_VERSION', '2.4.6' );
 define( 'AYUDAWP_EUW_FILE', __FILE__ );
 define( 'AYUDAWP_EUW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AYUDAWP_EUW_URL', plugin_dir_url( __FILE__ ) );
@@ -40,6 +40,7 @@ require_once AYUDAWP_EUW_DIR . 'includes/functions-admin.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-assets.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-settings.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-woocommerce.php';
+require_once AYUDAWP_EUW_DIR . 'includes/functions-notes-cleanup.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-emails-wc.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-exclusions.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-checkout-consent.php';
@@ -60,6 +61,15 @@ function ayudawp_euw_activate() {
 	// one without it.
 	$stored_version = get_option( 'ayudawp_euw_version' );
 	$is_new_install = ! $stored_version;
+
+	// A site that had another version and is activated now: the plugin was
+	// replaced by hand, or updated while deactivated. Its upgrade routine has
+	// more to do than this hook (seed the Permissions from the roles that saw the
+	// requests, drop the stored default texts, announce the guarantee notice), and
+	// it only runs while the stored version differs, so this hook leaves the
+	// version alone for it to run on the next request, which is the redirect that
+	// follows the activation. Reactivating the same version changes nothing.
+	$is_upgrade = is_string( $stored_version ) && '' !== $stored_version && AYUDAWP_EUW_VERSION !== $stored_version;
 
 	// A brand-new install starts with the harmonised guarantee notice already
 	// switched on: it is mandatory from 27 September 2026 for anyone selling
@@ -83,23 +93,34 @@ function ayudawp_euw_activate() {
 
 	// Scope the request CPT to the administrator by granting the dedicated
 	// capabilities. On a fresh install only the administrator gets them; the
-	// admin opts other roles in from the Permissions section.
-	ayudawp_euw_setup_capabilities( false );
+	// admin opts other roles in from the Permissions section. A site that comes
+	// from another version is seeded from the roles that could see the requests
+	// before, as its upgrade routine does: seeding it empty here marked the
+	// Permissions as set up, and the routine then had nothing left to seed.
+	ayudawp_euw_setup_capabilities( $is_upgrade );
 
-	// Activating stores the new version just below, and the upgrade routine then
-	// sees nothing to do, so the order-note clean-up has to run here, before that.
+	// Activating a new install, a reinstall or the same version stores the version
+	// just below, and the upgrade routine then sees nothing to do, so the
+	// order-note clean-up has to be queued here, before that (on a site that
+	// comes from another version the routine queues it too, and a second queue
+	// leaves the pending pass as it is). Only queued: WP-Cron runs it a few seconds at a time
+	// (includes/functions-notes-cleanup.php), so activating takes no longer on a
+	// shop with millions of comments.
 	// It is not tied to $is_new_install: "no stored version" does not mean "no old
 	// notes". Deleting the plugin removes the version (uninstall.php) and leaves
 	// the order notes, so a reinstall looks brand new and is not; the same goes for
 	// the "Activate" link after replacing the plugin by hand or updating it while
 	// it was deactivated. The routine counts a site without a version as an old one
 	// and skips one that already holds 2.4.4 or later. On a truly new install it is
-	// one pass over the notes.
+	// one pass over the notes, in the background.
 	ayudawp_euw_maybe_escape_stored_order_notes( $stored_version );
 
 	// Track the version we just installed so subsequent updates can detect
-	// schema changes that require another flush_rewrite_rules() pass.
-	update_option( 'ayudawp_euw_version', AYUDAWP_EUW_VERSION );
+	// schema changes that require another flush_rewrite_rules() pass. Not on a
+	// site that comes from another version: see $is_upgrade above.
+	if ( ! $is_upgrade ) {
+		update_option( 'ayudawp_euw_version', AYUDAWP_EUW_VERSION );
+	}
 
 	// Trigger the welcome notice on the next admin page load.
 	set_transient( 'ayudawp_euw_just_activated', 1, MINUTE_IN_SECONDS );
@@ -195,6 +216,10 @@ register_activation_hook( __FILE__, 'ayudawp_euw_activate' );
  */
 function ayudawp_euw_deactivate() {
 	flush_rewrite_rules();
+
+	// A pending clean-up of order notes keeps its place in its option; the
+	// activation schedules it again (ayudawp_euw_maybe_escape_stored_order_notes()).
+	ayudawp_euw_unschedule_notes_cleanup();
 }
 register_deactivation_hook( __FILE__, 'ayudawp_euw_deactivate' );
 
@@ -217,10 +242,12 @@ function ayudawp_euw_had_previous_install( $stored_version ) {
 		return true;
 	}
 
+	// Every status: "any" leaves out the trash (and auto-drafts), and a site whose
+	// requests are all in the trash had the plugin before all the same.
 	$existing = get_posts(
 		array(
 			'post_type'     => 'ayudawp_withdrawal',
-			'post_status'   => 'any',
+			'post_status'   => array_values( get_post_stati() ),
 			'numberposts'   => 1,
 			'fields'        => 'ids',
 			'no_found_rows' => true,
@@ -272,7 +299,9 @@ function ayudawp_euw_maybe_flush_rewrite_rules() {
 
 	// Neutralise the "< tag" sequences that order notes written up to 2.4.2 kept
 	// and WooCommerce printed as markup on the order screen. Idempotent, and only
-	// for a site that comes from before 2.4.4.
+	// for a site that comes from before 2.4.4. Only queued for WP-Cron: up to
+	// 2.4.5 it ran here, and on a shop with millions of comments this request took
+	// minutes while every request arriving meanwhile started another pass.
 	ayudawp_euw_maybe_escape_stored_order_notes( $stored_version );
 
 	// The guarantee notice module arrives switched off on an existing shop, and

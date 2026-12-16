@@ -80,6 +80,10 @@ function ayudawp_euw_metabox_content( $post ) {
 			'label' => __( 'IP address', 'eu-withdrawal-compliance' ),
 			'meta'  => '_ayudawp_euw_ip',
 		),
+		'ip_forwarded' => array(
+			'label' => __( 'Forwarded IP (declared by a proxy header, not verified)', 'eu-withdrawal-compliance' ),
+			'meta'  => '_ayudawp_euw_ip_forwarded',
+		),
 		'user_agent'   => array(
 			'label' => __( 'User agent', 'eu-withdrawal-compliance' ),
 			'meta'  => '_ayudawp_euw_user_agent',
@@ -99,6 +103,11 @@ function ayudawp_euw_metabox_content( $post ) {
 
 		if ( 'changed_at' === $key && '' === $value ) {
 			$value = '—';
+		}
+
+		// Only stored when a proxy header declared another address.
+		if ( 'ip_forwarded' === $key && '' === $value ) {
+			continue;
 		}
 
 		printf(
@@ -278,6 +287,7 @@ function ayudawp_euw_render_metabox_checkout_consents( $post_id ) {
 		$text      = (string) $order->get_meta( '_ayudawp_euw_consent_' . $type . '_text' );
 		$timestamp = (string) $order->get_meta( '_ayudawp_euw_consent_' . $type . '_timestamp' );
 		$ip        = (string) $order->get_meta( '_ayudawp_euw_consent_' . $type . '_ip' );
+		$forwarded = (string) $order->get_meta( '_ayudawp_euw_consent_' . $type . '_ip_forwarded' );
 		$ua        = (string) $order->get_meta( '_ayudawp_euw_consent_' . $type . '_ua' );
 
 		if ( '' === $accepted && '' === $text && '' === $timestamp ) {
@@ -311,6 +321,12 @@ function ayudawp_euw_render_metabox_checkout_consents( $post_id ) {
 					<th scope="row"><?php esc_html_e( 'IP address', 'eu-withdrawal-compliance' ); ?></th>
 					<td><?php echo esc_html( $ip ); ?></td>
 				</tr>
+				<?php if ( '' !== $forwarded ) : ?>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Forwarded IP (declared by a proxy header, not verified)', 'eu-withdrawal-compliance' ); ?></th>
+						<td><?php echo esc_html( $forwarded ); ?></td>
+					</tr>
+				<?php endif; ?>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'User agent', 'eu-withdrawal-compliance' ); ?></th>
 					<td><?php echo esc_html( $ua ); ?></td>

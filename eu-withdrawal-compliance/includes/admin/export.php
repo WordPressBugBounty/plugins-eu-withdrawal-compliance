@@ -210,6 +210,8 @@ function ayudawp_euw_stream_csv( $posts, $include_pii = false ) {
 	if ( $include_pii ) {
 		$columns[] = __( 'IP address', 'eu-withdrawal-compliance' );
 		$columns[] = __( 'User agent', 'eu-withdrawal-compliance' );
+		// Last, so the columns that were there keep their place.
+		$columns[] = __( 'Forwarded IP (declared by a proxy header, not verified)', 'eu-withdrawal-compliance' );
 	}
 
 	// Delimiter, enclosure and escape passed explicitly: PHP 8.4 deprecates
@@ -262,6 +264,7 @@ function ayudawp_euw_stream_csv( $posts, $include_pii = false ) {
 		if ( $include_pii ) {
 			$row[] = get_post_meta( $id, '_ayudawp_euw_ip', true );
 			$row[] = get_post_meta( $id, '_ayudawp_euw_user_agent', true );
+			$row[] = get_post_meta( $id, '_ayudawp_euw_ip_forwarded', true );
 		}
 
 		fputcsv( $output, array_map( 'ayudawp_euw_csv_escape', $row ), ',', '"', '' );

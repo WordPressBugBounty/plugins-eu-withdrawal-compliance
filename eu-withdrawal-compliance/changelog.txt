@@ -3,6 +3,18 @@ EU Withdrawal and Legal Guarantee Compliance — Full changelog
 For each release, see the entries below. The latest version is always at the top.
 The current release notes also live in readme.txt under "== Changelog ==".
 
+= 2.4.6 =
+* Improved: New WP-CLI command to run the clean-up of order notes at once: `wp eu-withdrawal clean-order-notes`. Add `--restart` to check every note again from the first one.
+* Improved: New "With a withdrawal request" filter on the WooCommerce orders list, to see only the orders that have a withdrawal request. It works with HPOS and with orders stored as posts.
+* Improved: New `ayudawp_euw_email_subject` filter to change the subject of the plugin's emails. It receives the subject, the email type (`customer_receipt`, `admin_notification`, `status_accepted`, `status_rejected` or `status_completed`) and an array with the request ID and the order reference.
+* Improved: If the clean-up of order notes gives up after 24 failed attempts, administrators now see a notice in the dashboard, with a button to try again and the WP-CLI command to run it by hand.
+* Fix: Large shops. Updating from a version older than 2.4.4 ran the clean-up of order notes inside the first request after the update. With millions of rows in the comments table that request could take minutes, and every request arriving meanwhile started the same pass from the first comment, until the server ran out of PHP workers. The pass now runs in the background on WP-Cron, a few seconds at a time and one process at a time, carries on from where it stopped, and schedules itself again if its WP-Cron events get lost. Each step reads a fixed number of comments, however large the table is.
+* Fix: The IP address stored with each withdrawal request and each checkout consent is now the address of the connection. Before, the plugin took the one sent in the `CF-Connecting-IP` or `X-Forwarded-For` header, which anyone can set to anything. When one of those headers carries another address, it is stored apart and shown as "Forwarded IP (declared by a proxy header, not verified)" in the request, in the personal data export and in the CSV export with personal data. Behind a proxy or a CDN, the connection address is the proxy's.
+* Fix: Characters such as `<`, `&` or quotes typed by the customer showed up as HTML codes (`&lt;`, `&amp;`) in the plugin's emails and in the "Edit data" form. They now show as typed.
+* Fix: Activating the plugin over another version (replaced by hand, or updated while deactivated) skipped part of the update: the Permissions were left with the administrator only, and the steps that run once per update did not run. The update now finishes on the next page load, as with a normal update.
+* Fix: On a site that keeps no version number (installs from 1.0.0, or each subsite of a network activation), withdrawal requests in the trash now count as a previous install, so the Permissions are seeded from the roles that could see the requests instead of the administrator only.
+* Fix: Deactivating the plugin now also removes the scheduled events of the clean-up, and uninstalling it removes its options and events.
+
 = 2.4.5 =
 * Fix: Security. On WordPress 7.2, with a page builder that runs shortcodes once more, a shortcode typed in the details of the form could run on the confirmation screen: the new HTML filter of WordPress 7.2 undid the protection added in 2.4.4. Brackets are now written in a form that survives it, and an encoded bracket typed in the form is treated as a bracket.
 * Fix: The note from the shop shown in My Account no longer runs shortcodes with a page builder.

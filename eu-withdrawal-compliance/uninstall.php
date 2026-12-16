@@ -70,6 +70,9 @@ $ayudawp_euw_options = array(
 	'ayudawp_euw_caps_setup_done',
 	// Internal flags and legacy migrations.
 	'ayudawp_euw_version',
+	'ayudawp_euw_notes_cleanup',
+	'ayudawp_euw_notes_cleanup_lock',
+	'ayudawp_euw_notes_cleanup_pending',
 	'ayudawp_euw_page_created_id',
 	'ayudawp_euw_page_created_hash',
 	'ayudawp_euw_excluded_categories',
@@ -85,8 +88,11 @@ foreach ( $ayudawp_euw_options as $ayudawp_euw_option ) {
 // long and named after the token, so they are left to expire.
 delete_transient( 'ayudawp_euw_shop_sells_goods' );
 
-// A retry of the order-note clean-up left pending by a failed pass. Without the
-// plugin nothing would run it, and WP-Cron would drop it when due anyway.
+// The order-note clean-up: its step, its hourly watcher, and the retry that 2.4.4
+// and 2.4.5 scheduled after a failed pass. Without the plugin nothing would run
+// them, and the watcher, being recurring, would stay in the cron option for good.
+wp_unschedule_hook( 'ayudawp_euw_clean_order_notes' );
+wp_unschedule_hook( 'ayudawp_euw_watch_order_notes' );
 wp_unschedule_hook( 'ayudawp_euw_retry_order_notes' );
 
 // Remove the custom capabilities the plugin granted to roles: they live in the

@@ -200,12 +200,23 @@ function ayudawp_euw_inert_brackets( $value ) {
  * in either order. A reference typed for "[" is shown as typed, because its "&"
  * and "#" are encoded first.
  *
+ * Before that, the five named references that sanitize_textarea_field() writes
+ * itself go back to the characters typed: it turns a "<" with no ">" after it
+ * into "&lt;", with any "&" or quote in that stretch (wp_pre_kses_less_than()),
+ * so "size <40" came back in "Edit data" as "size &lt;40". The inputs never
+ * showed it, because esc_attr() does not encode a reference twice. Sending the
+ * form again turns the "<" into "&lt;" again, so the value stored is the same.
+ * Numeric references are left as typed.
+ *
  * @param mixed $value Value as stored, not escaped.
  * @return string Value to pass to esc_html().
  */
 function ayudawp_euw_textarea_text( $value ) {
 
-	return str_replace( array( '&', '#', '[' ), array( '&amp;', '&#035;', '&#x5B;' ), (string) $value );
+	// "&amp;" last, or "&amp;lt;" would become "<".
+	$typed = str_replace( array( '&lt;', '&gt;', '&quot;', '&#039;', '&amp;' ), array( '<', '>', '"', "'", '&' ), (string) $value );
+
+	return str_replace( array( '&', '#', '[' ), array( '&amp;', '&#035;', '&#x5B;' ), $typed );
 }
 
 /**

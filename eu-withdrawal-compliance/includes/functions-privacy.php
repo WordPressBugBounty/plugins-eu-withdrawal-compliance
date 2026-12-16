@@ -127,6 +127,10 @@ function ayudawp_euw_personal_data_exporter( $email_address, $page = 1 ) {
 				'value' => get_post_meta( $post_id, '_ayudawp_euw_ip', true ),
 			),
 			array(
+				'name'  => __( 'Forwarded IP (declared by a proxy header, not verified)', 'eu-withdrawal-compliance' ),
+				'value' => get_post_meta( $post_id, '_ayudawp_euw_ip_forwarded', true ),
+			),
+			array(
 				'name'  => __( 'User agent', 'eu-withdrawal-compliance' ),
 				'value' => get_post_meta( $post_id, '_ayudawp_euw_user_agent', true ),
 			),

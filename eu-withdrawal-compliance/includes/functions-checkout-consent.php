@@ -455,6 +455,7 @@ function ayudawp_euw_checkout_save_consents( $order, $data ) { // phpcs:ignore G
 
 	$timestamp = gmdate( 'c' );
 	$ip        = function_exists( 'ayudawp_euw_get_user_ip' ) ? ayudawp_euw_get_user_ip() : '';
+	$forwarded = function_exists( 'ayudawp_euw_get_forwarded_ip' ) ? ayudawp_euw_get_forwarded_ip() : '';
 	$ua        = isset( $_SERVER['HTTP_USER_AGENT'] )
 		? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) )
 		: '';
@@ -473,6 +474,10 @@ function ayudawp_euw_checkout_save_consents( $order, $data ) { // phpcs:ignore G
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_text', ayudawp_euw_get_consent_text( $type ) );
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_timestamp', $timestamp );
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ip', $ip );
+
+		if ( '' !== $forwarded ) {
+			$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ip_forwarded', $forwarded );
+		}
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ua', $ua );
 	}
 

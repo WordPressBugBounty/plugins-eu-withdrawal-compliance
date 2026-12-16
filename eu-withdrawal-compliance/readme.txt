@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.4.5
+Stable tag: 2.4.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -236,6 +236,10 @@ Yes, from **EU Compliance → Settings → General → Permissions**: requests h
 
 Yes. The plugin declares HPOS compatibility on load.
 
+= I run a shop with millions of comments. Will an update slow it down? =
+
+No. Some updates check the order notes already stored, once. That check runs in the background with WP-Cron, a few seconds at a time and one process at a time, never inside a visitor's page. With WP-CLI you can run it at once: `wp eu-withdrawal clean-order-notes`. On a multisite network, add `--url=` with the address of each shop.
+
 = Does the plugin work without WooCommerce? =
 
 Yes. The form, shortcode, request log, emails, receipt hash, Annex I.B and GDPR tools run on their own, under a **Withdrawals** menu. With WooCommerce active you also get order validation, the My Account endpoint, the notice in order emails, the orders column, order notes and the Article 16 exclusions. Activating or deactivating WooCommerce later leaves the standalone features intact.
@@ -334,6 +338,20 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 
 == Changelog ==
 
+= 2.4.6 =
+Large shops: updating from a version older than 2.4.4 no longer runs the order note clean-up inside a page request. It now runs in short background steps on WP-Cron, one process at a time, and WP-CLI can run it at once.
+
+* Improved: New WP-CLI command to run the clean-up of order notes at once: `wp eu-withdrawal clean-order-notes`. Add `--restart` to check every note again from the first one.
+* Improved: New "With a withdrawal request" filter on the WooCommerce orders list, to see only the orders that have a withdrawal request. It works with HPOS and with orders stored as posts.
+* Improved: New `ayudawp_euw_email_subject` filter to change the subject of the plugin's emails. It receives the subject, the email type (`customer_receipt`, `admin_notification`, `status_accepted`, `status_rejected` or `status_completed`) and an array with the request ID and the order reference.
+* Improved: If the clean-up of order notes gives up after 24 failed attempts, administrators now see a notice in the dashboard, with a button to try again and the WP-CLI command to run it by hand.
+* Fix: Large shops. Updating from a version older than 2.4.4 ran the clean-up of order notes inside the first request after the update. With millions of rows in the comments table that request could take minutes, and every request arriving meanwhile started the same pass from the first comment, until the server ran out of PHP workers. The pass now runs in the background on WP-Cron, a few seconds at a time and one process at a time, carries on from where it stopped, and schedules itself again if its WP-Cron events get lost. Each step reads a fixed number of comments, however large the table is.
+* Fix: The IP address stored with each withdrawal request and each checkout consent is now the address of the connection. Before, the plugin took the one sent in the `CF-Connecting-IP` or `X-Forwarded-For` header, which anyone can set to anything. When one of those headers carries another address, it is stored apart and shown as "Forwarded IP (declared by a proxy header, not verified)" in the request, in the personal data export and in the CSV export with personal data. Behind a proxy or a CDN, the connection address is the proxy's.
+* Fix: Characters such as `<`, `&` or quotes typed by the customer showed up as HTML codes (`&lt;`, `&amp;`) in the plugin's emails and in the "Edit data" form. They now show as typed.
+* Fix: Activating the plugin over another version (replaced by hand, or updated while deactivated) skipped part of the update: the Permissions were left with the administrator only, and the steps that run once per update did not run. The update now finishes on the next page load, as with a normal update.
+* Fix: On a site that keeps no version number (installs from 1.0.0, or each subsite of a network activation), withdrawal requests in the trash now count as a previous install, so the Permissions are seeded from the roles that could see the requests instead of the administrator only.
+* Fix: Deactivating the plugin now also removes the scheduled events of the clean-up, and uninstalling it removes its options and events.
+
 = 2.4.5 =
 Security release for WordPress 7.2: shortcodes typed in the withdrawal form no longer run with a page builder. On a network activation, subsite editors no longer get the requests. Also retries the order note clean-up and hardens the CSV export, the email link and the Reply-To.
 
@@ -404,8 +422,8 @@ For older changelog entries, please check the [changelog.txt](https://plugins.sv
 
 == Upgrade Notice ==
 
-= 2.4.5 =
-Security release for WordPress 7.2: shortcodes typed in the withdrawal form no longer run with a page builder. On a network activation, subsite editors no longer get the requests. Also retries the order note clean-up and hardens the CSV export, the email link and the Reply-To.
+= 2.4.6 =
+Large shops: updating from a version older than 2.4.4 no longer runs the order note clean-up inside a page request. It now runs in short background steps on WP-Cron, one process at a time, and WP-CLI can run it at once.
 
 == Support ==
 

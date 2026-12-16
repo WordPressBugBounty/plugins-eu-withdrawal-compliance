@@ -348,6 +348,12 @@ function ayudawp_euw_handle_confirm() {
 	update_post_meta( $post_id, '_ayudawp_euw_order_date', wp_slash( $data['date'] ) );
 	update_post_meta( $post_id, '_ayudawp_euw_scope', $data['scope'] );
 	update_post_meta( $post_id, '_ayudawp_euw_ip', ayudawp_euw_get_user_ip() );
+
+	$forwarded_ip = ayudawp_euw_get_forwarded_ip();
+
+	if ( '' !== $forwarded_ip ) {
+		update_post_meta( $post_id, '_ayudawp_euw_ip_forwarded', $forwarded_ip );
+	}
 	update_post_meta( $post_id, '_ayudawp_euw_user_agent', isset( $_SERVER['HTTP_USER_AGENT'] ) ? wp_slash( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) ) : '' );
 	update_post_meta( $post_id, '_ayudawp_euw_status', 'pending' );
 
@@ -486,27 +492,52 @@ add_action( 'admin_post_ayudawp_euw_confirm', 'ayudawp_euw_handle_confirm' );
 add_action( 'admin_post_nopriv_ayudawp_euw_confirm', 'ayudawp_euw_handle_confirm' );
 
 /**
- * Get the visitor IP address respecting common proxies.
+ * The IP address of the connection that sent the request.
+ *
+ * Up to 2.4.5 this took CF-Connecting-IP or X-Forwarded-For first, and anyone
+ * can send those headers: a request that did not come through a proxy stored
+ * whatever address it chose, presented as the visitor's. REMOTE_ADDR is set by
+ * the server and cannot be chosen that way. Behind a proxy or a CDN it is the
+ * proxy's address, so what the headers declare is kept apart, labelled as
+ * declared (ayudawp_euw_get_forwarded_ip()). Both are only recorded and shown,
+ * never used to decide anything.
  *
  * @return string IP address or empty string.
  */
 function ayudawp_euw_get_user_ip() {
 
-	$keys = array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' );
+	$ip = isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] )
+		? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) )
+		: '';
 
-	foreach ( $keys as $key ) {
-		if ( ! empty( $_SERVER[ $key ] ) ) {
-			$ip = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+	return filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
+}
 
-			// X-Forwarded-For can be a comma-separated list.
-			if ( false !== strpos( $ip, ',' ) ) {
-				$parts = explode( ',', $ip );
-				$ip    = trim( $parts[0] );
-			}
+/**
+ * The client address a proxy header declares, when it differs from the connection's.
+ *
+ * CF-Connecting-IP first, then the first entry of X-Forwarded-For, which is the
+ * client as the chain declares it. Nothing checks that a proxy really sent them,
+ * so the value is recorded as declared and never trusted.
+ *
+ * @return string IP address or empty string.
+ */
+function ayudawp_euw_get_forwarded_ip() {
 
-			if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-				return $ip;
-			}
+	$connection = ayudawp_euw_get_user_ip();
+
+	foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR' ) as $key ) {
+
+		if ( empty( $_SERVER[ $key ] ) || ! is_string( $_SERVER[ $key ] ) ) {
+			continue;
+		}
+
+		$value = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+		$parts = explode( ',', $value );
+		$ip    = trim( $parts[0] );
+
+		if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return $ip === $connection ? '' : $ip;
 		}
 	}
 

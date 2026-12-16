@@ -801,206 +801,6 @@ function ayudawp_euw_add_status_order_note( $wc_order_id, $cpt_id, $status, $com
 }
 
 /**
- * Neutralise the "< tag" sequences that order notes written up to 2.4.2 kept.
- *
- * Up to 2.4.2 the "request received" note carried the customer's details raw,
- * and the status note the admin comment, both from sanitize_textarea_field().
- * That sanitiser leaves exactly one shape that kses turns into a tag: a "<"
- * followed by whitespace, which strip_tags() reads as text and wp_kses_split2()
- * accepts as the start of an element (wp-includes/kses.php:1469 in 7.1.5).
- * WooCommerce prints notes through wp_kses_post(), so on a shop that received
- * such a request, "< div ...>" became a real element on the order screen.
- *
- * Every order note is scanned, not only those of a request that still exists:
- * deleting the request, by hand or through the personal data eraser, removes
- * the link but leaves the note on the order. Only that "<" is encoded, so the
- * note reads the same (in a note too long to grow it becomes a "[" instead),
- * any real HTML in it is left alone, and running this again changes nothing.
- * Called through ayudawp_euw_maybe_escape_stored_order_notes(), from the upgrade
- * routine and from activation, and from the retry that a failed pass schedules.
- *
- * A failed pass says so instead of passing for "nothing left": up to 2.4.4 a
- * SELECT that failed came back as an empty batch, the loop ended there and the
- * caller stored the new version, so the rest of the notes were never looked at.
- *
- * @return int|false Number of notes rewritten, or false when the pass could not
- *                   finish (a query failed, or a note could not be written).
- */
-function ayudawp_euw_escape_stored_order_notes() {
-
-	global $wpdb;
-
-	$rewritten = 0;
-	$last_id   = 0;
-	$batch     = 500;
-	$complete  = true;
-
-	do {
-		// One-off upgrade scan over core tables, in batches by ID; no API lists notes across orders.
-		$notes = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off upgrade scan; caches are cleared per note below.
-			$wpdb->prepare(
-				"SELECT comment_ID, comment_content FROM {$wpdb->comments} WHERE comment_ID > %d AND comment_type = %s AND comment_content LIKE %s ORDER BY comment_ID ASC LIMIT %d",
-				$last_id,
-				'order_note',
-				'%' . $wpdb->esc_like( '<' ) . '%',
-				$batch
-			)
-		);
-
-		// A failed query comes back as an empty array and not as null, because
-		// query() empties last_result and last_error before it runs
-		// (wp-includes/class-wpdb.php:1921-1922 and :2214 in 7.1.5): the error is the
-		// only thing that tells a failure from a scan with nothing left.
-		if ( '' !== $wpdb->last_error || ! is_array( $notes ) ) {
-			return false;
-		}
-
-		foreach ( $notes as $note ) {
-
-			// Rows this query did not produce: with the connection not ready, query()
-			// returns before emptying last_result (class-wpdb.php:2215), which still
-			// holds whatever ran before. A row that does not move past the last ID
-			// would also repeat the same batch for ever.
-			if ( ! isset( $note->comment_ID, $note->comment_content ) || (int) $note->comment_ID <= $last_id ) {
-				return false;
-			}
-
-			$last_id = (int) $note->comment_ID;
-			$content = (string) $note->comment_content;
-			$written = false;
-
-			// "&lt;" first, which reads as typed. It adds three bytes per "<", and
-			// comment_content is a TEXT column (65535 bytes): when the note no longer
-			// fits, wpdb writes nothing and returns false (wpdb::process_fields(),
-			// wp-includes/class-wpdb.php:2828-2855 in 7.1.5). The details had no length
-			// limit, so a note typed just under it would stay as it was for good, as the
-			// version is stored right after this pass. "[" takes the place of the "<"
-			// byte for byte, so it always fits, and it opens no tag.
-			foreach ( array( '&lt;', '[' ) as $replacement ) {
-
-				$escaped = preg_replace( '/<(?=\s)/', $replacement, $content );
-
-				if ( null === $escaped ) {
-					break;
-				}
-
-				if ( $escaped === $content ) {
-					$written = true;
-					break;
-				}
-
-				$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct write so no comment filter re-parses the note; cache cleared right after.
-					$wpdb->comments,
-					array( 'comment_content' => $escaped ),
-					array( 'comment_ID' => $last_id ),
-					array( '%s' ),
-					array( '%d' )
-				);
-
-				if ( false === $updated ) {
-					continue;
-				}
-
-				if ( $updated ) {
-					clean_comment_cache( $last_id );
-					++$rewritten;
-				}
-
-				$written = true;
-				break;
-			}
-
-			// "[" fits byte for byte, so a note left unwritten with both is a failed
-			// write: the scan goes on with the others and the pass is not done.
-			if ( ! $written ) {
-				$complete = false;
-			}
-		}
-	} while ( count( $notes ) === $batch );
-
-	return $complete ? $rewritten : false;
-}
-
-/**
- * Schedule one more clean-up of order notes, an hour from now.
- *
- * The version is stored even when the pass fails, so the rest of the upgrade
- * routine (rewrite rules, capabilities) does not run again on every request
- * while the database keeps failing; the notes get their own retry instead, one
- * per hour and 24 at most. A WP-Cron event lives in the cron option, which is
- * autoloaded, so no request pays a query for it.
- *
- * @param int $attempt Number of the attempt to schedule, from 1.
- * @return bool Whether an attempt was scheduled.
- */
-function ayudawp_euw_schedule_notes_retry( $attempt ) {
-
-	$attempt = absint( $attempt );
-
-	if ( $attempt < 1 || $attempt > 24 ) {
-		return false;
-	}
-
-	return true === wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ayudawp_euw_retry_order_notes', array( $attempt ) );
-}
-
-/**
- * Run a scheduled retry of the order-note clean-up, and schedule the next one if it fails again.
- *
- * @param int $attempt Number of this attempt.
- */
-function ayudawp_euw_retry_order_notes( $attempt = 1 ) {
-
-	if ( false === ayudawp_euw_escape_stored_order_notes() ) {
-		ayudawp_euw_schedule_notes_retry( absint( $attempt ) + 1 );
-	}
-}
-add_action( 'ayudawp_euw_retry_order_notes', 'ayudawp_euw_retry_order_notes' );
-
-/**
- * Run the order-note clean-up only for a site that comes from before 2.4.4.
- *
- * The notes that can need it are the ones written up to 2.4.2, so a site that
- * already ran this routine has nothing left to scan, and a scan over every
- * comment of a large shop does not belong in each version change. The threshold
- * is 2.4.4 and not 2.4.3 on purpose: up to 2.4.3, activating the plugin stored
- * the new version without running the routine. That happened with the "Activate"
- * link after replacing the plugin by hand or updating it while it was
- * deactivated, and after deleting it and installing it again (uninstall.php
- * removes the version and leaves the order notes). A site that reached 2.4.3
- * that way is stored as 2.4.3 and was never cleaned, and the 2.4.3 pass also left
- * a note that had no room to grow. One more pass for the sites that updated
- * normally is the price of reaching those; from 2.4.4 on, a site that has been
- * through this pass is skipped.
- *
- * `$from_version` is what the site had stored before this run, so it has to be
- * read before the new version is written. A site that never stored one counts as
- * old, activation included: it can be a reinstall.
- *
- * A pass that cannot finish schedules a retry (ayudawp_euw_schedule_notes_retry()).
- *
- * @param mixed $from_version Version stored before this run, or false if none.
- * @return int|false Number of notes rewritten (0 when the site needs nothing), or
- *                   false when the pass failed and a retry was asked for.
- */
-function ayudawp_euw_maybe_escape_stored_order_notes( $from_version ) {
-
-	$from_version = is_string( $from_version ) ? $from_version : '';
-
-	if ( '' !== $from_version && version_compare( $from_version, '2.4.4', '>=' ) ) {
-		return 0;
-	}
-
-	$rewritten = ayudawp_euw_escape_stored_order_notes();
-
-	if ( false === $rewritten ) {
-		ayudawp_euw_schedule_notes_retry( 1 );
-	}
-
-	return $rewritten;
-}
-
-/**
  * Register the My Account endpoint for WooCommerce.
  */
 function ayudawp_euw_register_wc_endpoint() {
@@ -2006,6 +1806,185 @@ function ayudawp_euw_render_orders_column_hpos( $column, $order ) {
 	echo wp_kses_post( ayudawp_euw_orders_column_html( $order_id ) );
 }
 add_action( 'manage_woocommerce_page_wc-orders_custom_column', 'ayudawp_euw_render_orders_column_hpos', 10, 2 );
+
+/**
+ * Whether the orders list was asked to show only the orders with a withdrawal request.
+ *
+ * The filter travels in the URL of a GET form, so it carries a nonce of its own,
+ * checked before the value is read. A link kept for longer than the nonce lives
+ * simply shows every order again.
+ *
+ * @return bool
+ */
+function ayudawp_euw_orders_filter_requested() {
+
+	if ( ! isset( $_GET['_ayudawp_euw_filter_nonce'] ) || ! is_string( $_GET['_ayudawp_euw_filter_nonce'] ) ) {
+		return false;
+	}
+
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_ayudawp_euw_filter_nonce'] ) ), 'ayudawp_euw_orders_filter' ) ) {
+		return false;
+	}
+
+	return isset( $_GET['ayudawp_euw_withdrawal'] ) && is_string( $_GET['ayudawp_euw_withdrawal'] )
+		&& 'with' === sanitize_key( wp_unslash( $_GET['ayudawp_euw_withdrawal'] ) );
+}
+
+/**
+ * The IDs of the orders that have a withdrawal request, from the requests themselves.
+ *
+ * Read from the requests and not from the link mirrored on each order, which
+ * requests registered before it existed do not have. Requests in the trash do
+ * not count. Two columns with one prepared query: a shop may have thousands of
+ * requests.
+ *
+ * @return int[]|null Order IDs, or null when the query failed.
+ */
+function ayudawp_euw_order_ids_with_request() {
+
+	global $wpdb;
+
+	$values = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one meta value of many requests, for one screen load; WP_Query would load every request and its meta.
+		$wpdb->prepare(
+			"SELECT DISTINCT pm.meta_value FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status NOT IN ( %s, %s )",
+			'_ayudawp_euw_wc_order_id',
+			'ayudawp_withdrawal',
+			'trash',
+			'auto-draft'
+		)
+	);
+
+	// A failed query comes back as an empty array (see ayudawp_euw_notes_query_ran()).
+	if ( empty( $wpdb->ready ) || '' !== $wpdb->last_error || ! is_array( $values ) ) {
+		return null;
+	}
+
+	return array_values( array_filter( array_map( 'absint', $values ) ) );
+}
+
+/**
+ * Restrict a list of order IDs, as the list table received it, to the orders with a request.
+ *
+ * @param mixed $current IDs the query already asks for (another filter, the
+ *                       search), or empty when it asks for none.
+ * @return int[]|null IDs to ask for, with a 0 when none is left so the list
+ *                    comes out empty; null to leave the query as it was.
+ */
+function ayudawp_euw_orders_filter_ids( $current ) {
+
+	$ids = ayudawp_euw_order_ids_with_request();
+
+	// Not read: every order is listed, with its column, rather than an empty
+	// list that says no order has a request.
+	if ( null === $ids ) {
+		return null;
+	}
+
+	$current = array_filter( array_map( 'absint', (array) $current ) );
+
+	if ( ! empty( $current ) ) {
+		$ids = array_intersect( $ids, $current );
+	}
+
+	$ids = array_values( $ids );
+
+	return empty( $ids ) ? array( 0 ) : $ids;
+}
+
+/**
+ * The "With a withdrawal request" filter of the orders list.
+ */
+function ayudawp_euw_render_orders_filter() {
+
+	$current = ayudawp_euw_orders_filter_requested() ? 'with' : '';
+
+	?>
+	<label class="screen-reader-text" for="ayudawp-euw-filter-withdrawal"><?php esc_html_e( 'Filter by withdrawal request', 'eu-withdrawal-compliance' ); ?></label>
+	<select name="ayudawp_euw_withdrawal" id="ayudawp-euw-filter-withdrawal">
+		<option value=""><?php esc_html_e( 'All orders, with or without withdrawal', 'eu-withdrawal-compliance' ); ?></option>
+		<option value="with" <?php selected( 'with', $current ); ?>><?php esc_html_e( 'With a withdrawal request', 'eu-withdrawal-compliance' ); ?></option>
+	</select>
+	<?php
+	wp_nonce_field( 'ayudawp_euw_orders_filter', '_ayudawp_euw_filter_nonce', false );
+}
+
+/**
+ * Print the filter above the orders list (HPOS).
+ *
+ * @param string $order_type Order type of the list.
+ * @param string $which      top or bottom.
+ */
+function ayudawp_euw_render_orders_filter_hpos( $order_type, $which ) {
+
+	if ( 'shop_order' === $order_type && 'top' === $which ) {
+		ayudawp_euw_render_orders_filter();
+	}
+}
+add_action( 'woocommerce_order_list_table_restrict_manage_orders', 'ayudawp_euw_render_orders_filter_hpos', 10, 2 );
+
+/**
+ * Print the filter above the orders list (orders stored as posts).
+ *
+ * @param string $post_type Post type of the list.
+ * @param string $which     top or bottom.
+ */
+function ayudawp_euw_render_orders_filter_legacy( $post_type, $which ) {
+
+	if ( 'shop_order' === $post_type && 'top' === $which ) {
+		ayudawp_euw_render_orders_filter();
+	}
+}
+add_action( 'restrict_manage_posts', 'ayudawp_euw_render_orders_filter_legacy', 20, 2 );
+
+/**
+ * Apply the filter to the orders list (HPOS).
+ *
+ * @param array $args Query arguments of the list table.
+ * @return array
+ */
+function ayudawp_euw_filter_hpos_orders_query( $args ) {
+
+	if ( ! is_array( $args ) || ! ayudawp_euw_orders_filter_requested() ) {
+		return $args;
+	}
+
+	$ids = ayudawp_euw_orders_filter_ids( isset( $args['id'] ) ? $args['id'] : array() );
+
+	if ( null !== $ids ) {
+		$args['id'] = $ids;
+	}
+
+	return $args;
+}
+add_filter( 'woocommerce_order_list_table_prepare_items_query_args', 'ayudawp_euw_filter_hpos_orders_query' );
+
+/**
+ * Apply the filter to the orders list (orders stored as posts).
+ *
+ * On pre_get_posts, which runs after WooCommerce has turned a search into a
+ * list of IDs (parse_query), so both narrow the list.
+ *
+ * @param WP_Query $query Query being prepared.
+ */
+function ayudawp_euw_filter_legacy_orders_query( $query ) {
+
+	global $pagenow;
+
+	if ( ! is_admin() || 'edit.php' !== $pagenow || ! $query instanceof WP_Query || ! $query->is_main_query() ) {
+		return;
+	}
+
+	if ( 'shop_order' !== $query->get( 'post_type' ) || ! ayudawp_euw_orders_filter_requested() ) {
+		return;
+	}
+
+	$ids = ayudawp_euw_orders_filter_ids( $query->get( 'post__in' ) );
+
+	if ( null !== $ids ) {
+		$query->set( 'post__in', $ids );
+	}
+}
+add_action( 'pre_get_posts', 'ayudawp_euw_filter_legacy_orders_query' );
 
 /**
  * Build the HTML shown inside the "Withdrawal" column for an order.
