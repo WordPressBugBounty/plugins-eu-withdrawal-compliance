@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.4.6
+Stable tag: 2.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ The official notice ships bundled in the 24 EU languages and is shown unedited, 
 * **Two-step confirmation (Art. 11a(3))**: the form leads to a review screen with a read-only summary and a "Confirm withdrawal" button, and the request is registered only when that button is pressed. Held server-side in a single-use token, so it works without JavaScript.
 * **Durable-medium acknowledgement (Art. 11a(4))**: the confirmation email reproduces the full declaration and the exact date and time of submission, with a **verifiable SHA-256 receipt hash** recomputable from the stored fields if a dispute arises.
 * **Annex I.B model withdrawal form** generated from your shop data, collapsible below the public form and printable from the same URL. Meets the information obligation of Art. 6(1)(h), which the new directive does not replace.
-* **Two consent checkboxes at the WooCommerce checkout**: the mandatory one for digital content (Art. 16(m)), which blocks the order until accepted, and the optional one for services started inside the 14-day window (Art. 14(4)(a)), which enables pro-rated billing. Both are persisted on the order with the exact text shown, accepted or declined, timestamp, IP and user agent.
+* **Two consent checkboxes at the WooCommerce checkout**: the mandatory one for digital content (Art. 16(m)), which blocks the order until accepted, and the optional one for services started inside the 14-day window (Art. 14(3)), which enables pro-rated billing. Both are persisted on the order with the exact text shown, accepted or declined, timestamp, IP and user agent, and **confirmed to the customer** in the order emails and on the order screen of My Account, as Art. 8(7) requires.
 * **One "Withdrawal status" dropdown per product and per category**, with four options, driving the Article 16 exclusion and the matching checkout consent at once, with full subcategory inheritance. Competing plugins gate this behind a paid tier.
 * **Configurable notice on excluded products**, between price and add-to-cart, with its own title and body per type of exception.
 * **Native GDPR integration**: Privacy Policy snippet, personal-data exporter and eraser, all keyed on the customer email.
@@ -39,7 +39,7 @@ The official notice ships bundled in the 24 EU languages and is shown unedited, 
 
 * **My Account → Right of withdrawal**, with a per-order "Withdraw" button while the order is in an eligible status, deep-linked to the form with the order pre-filled.
 * **Request tracking for the customer**: the same screen lists their requests with date, order, scope, status, your resolution note and the receipt code, and the order row shows an open request instead of an empty slot.
-* **Withdrawal notice in the transactional emails**, with a direct link to the form. Eligible statuses configurable; admin emails never receive it.
+* **Withdrawal notice in the transactional emails**, with a direct link to the form, full or as a single line. Eligible statuses configurable; admin emails never receive it.
 * **Automatic verification of the order and email pair**, gated by the configured statuses. The 14-day deadline is an advisory flag for you, not an automatic rejection, because for goods the period runs from delivery. Basis and grace days configurable, with an optional strict mode.
 * **Optional "Accept unmatched requests"** mode: register what does not match an order as *Unverified* for manual review instead of rejecting it. Off by default.
 * **Order-number compatibility** with Sequential Order Numbers and Custom Order Numbers (Tyche and WPFactory), plus a filter for any other scheme.
@@ -75,7 +75,7 @@ Compliance cannot depend on the language the customer was browsing in, so both a
 
 == Roadmap ==
 
-Planned for upcoming free versions: the GARAN durability label per product; the checkout consents inside the Checkout block; HTML emails inheriting the WooCommerce theme, and status-change emails in the customer's language; a Gutenberg block and a widget for the withdrawal link; a custom "Withdrawal requested" order status; a PDF of the request with its receipt hash; and a dashboard widget.
+Planned for upcoming free versions: the GARAN durability label per product; the checkout consents inside the Checkout block; status-change emails in the customer's language; a Gutenberg block and a widget for the withdrawal link; a custom "Withdrawal requested" order status; a PDF of the request with its receipt hash; and a dashboard widget.
 
 == Privacy ==
 
@@ -189,7 +189,7 @@ With a single **Withdrawal status** dropdown, set per category (**Products → C
 
 * **Standard** — withdrawal applies normally.
 * **Digital content (Art. 16(m))** — excluded, and a mandatory consent checkbox appears at checkout for any cart containing it.
-* **Service started early (Art. 14(4)(a))** — withdrawal still applies, with an optional consent so you can charge a pro-rated amount.
+* **Service started early (Art. 14(3))** — withdrawal still applies, with an optional consent so you can charge a pro-rated amount.
 * **Dated services (Art. 16(l))** — accommodation, transport, car rental, catering, leisure: excluded, no consent needed.
 * **Other Article 16 exception** — perishable, custom-made, hygiene-sealed, sealed media: excluded, no consent needed.
 
@@ -201,14 +201,16 @@ Page builders such as Divi, Elementor, Bricks or ShopLentor render their own sin
 
 With Divi 5 product layouts you do not need it: the notice goes next to the price on its own. A layout that already has the shortcode is left as it is.
 
-= How do the checkout consent checkboxes work (Art. 16(m) and Art. 14(4)(a))? =
+= How do the checkout consent checkboxes work (Art. 16(m) and Art. 14(3))? =
 
 The plugin injects them when the cart holds products flagged for them:
 
 * **Type A (mandatory, Art. 16(m))**, digital content. The customer must accept it to complete the order; without it recorded, they keep the 14-day right even after accessing the content.
-* **Type B (optional, Art. 14(4)(a))**, services started inside the window. Accepted, it lets you charge a pro-rated amount if they withdraw later. Without it, an early withdrawal means a full refund.
+* **Type B (optional, Art. 14(3))**, services started inside the window. Accepted, it lets you charge a pro-rated amount if they withdraw later. Without it, an early withdrawal means a full refund.
 
-Each flag is set per product or per category, with subcategory inheritance. The exact text shown, the accepted or declined state, the timestamp, the IP and the user agent are persisted on the order as proof, and surfaced in the metabox of each request. Both can be switched off and their text edited under **EU Compliance → Settings → Exceptions (Art. 16)**.
+Each flag is set per product or per category, with subcategory inheritance. The exact text shown, the accepted or declined state, the timestamp, the IP and the user agent are persisted on the order as proof, and surfaced in the metabox of each request.
+
+The customer gets the accepted text back, with its date and time, in the order emails (on hold, processing, completed and invoice) and on the order screen of My Account. That confirmation is part of the exception: without it, a customer who withdraws owes nothing for the digital content. Both can be switched off and their text edited under **EU Compliance → Settings → Exceptions (Art. 16)**.
 
 = I sell to businesses (B2B). Can I exclude them from the right of withdrawal? =
 
@@ -297,7 +299,7 @@ Left empty, each one uses the bundled text, translated for each visitor. The con
 
 = Can I customise the emails? =
 
-Yes. From **EU Compliance → Settings → Form and emails** you can set the sender ("From name" and "From address") for the plugin's emails and edit the body of the accepted, rejected and completed status emails; left empty, each text falls back to the bundled default. The admin notification can be tailored with the `ayudawp_euw_admin_email_lines` filter, and all strings remain translatable through the standard WordPress text-domain. The emails are sent in plain text; HTML templates that inherit the WooCommerce email theme are planned for a later release.
+Yes. From **EU Compliance → Settings → Form and emails** you can set the sender ("From name" and "From address") for the plugin's emails and edit the body of the accepted, rejected and completed status emails; left empty, each text falls back to the bundled default. With WooCommerce, the three emails are WooCommerce emails: they use your shop email design, and in **WooCommerce → Settings → Emails** you can change their subject, heading, additional content and format, or override their templates from your theme (`woocommerce/emails/`). Without WooCommerce they are sent in plain text. The plain-text admin notification can be tailored with the `ayudawp_euw_admin_email_lines` filter, and all strings remain translatable through the standard WordPress text-domain.
 
 = Which hooks does the plugin expose for developers? =
 
@@ -333,97 +335,32 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 8. Per-category "Withdrawal status" dropdown in Products → Categories edit screen.
 9. Excluded products notice rendered on the public single product page (between price and add-to-cart button).
 10. Mandatory digital-content consent (Art. 16(m)) shown at the WooCommerce checkout.
-11. Optional service-start consent (Art. 14(4)(a)) shown at the WooCommerce checkout.
+11. Optional service-start consent (Art. 14(3)) shown at the WooCommerce checkout.
 12. Annex I.B model withdrawal form rendered as a collapsible block below the public withdrawal form, with a printable view link.
 
 == Changelog ==
 
-= 2.4.6 =
-Large shops: updating from a version older than 2.4.4 no longer runs the order note clean-up inside a page request. It now runs in short background steps on WP-Cron, one process at a time, and WP-CLI can run it at once.
+= 2.5.0 =
+Order emails and My account now confirm the checkout consents the customer accepted, with date and time, as EU law requires. With WooCommerce, the plugin emails use your shop email design. Review your consent text for services if you customised it.
 
-* Improved: New WP-CLI command to run the clean-up of order notes at once: `wp eu-withdrawal clean-order-notes`. Add `--restart` to check every note again from the first one.
-* Improved: New "With a withdrawal request" filter on the WooCommerce orders list, to see only the orders that have a withdrawal request. It works with HPOS and with orders stored as posts.
-* Improved: New `ayudawp_euw_email_subject` filter to change the subject of the plugin's emails. It receives the subject, the email type (`customer_receipt`, `admin_notification`, `status_accepted`, `status_rejected` or `status_completed`) and an array with the request ID and the order reference.
-* Improved: If the clean-up of order notes gives up after 24 failed attempts, administrators now see a notice in the dashboard, with a button to try again and the WP-CLI command to run it by hand.
-* Fix: Large shops. Updating from a version older than 2.4.4 ran the clean-up of order notes inside the first request after the update. With millions of rows in the comments table that request could take minutes, and every request arriving meanwhile started the same pass from the first comment, until the server ran out of PHP workers. The pass now runs in the background on WP-Cron, a few seconds at a time and one process at a time, carries on from where it stopped, and schedules itself again if its WP-Cron events get lost. Each step reads a fixed number of comments, however large the table is.
-* Fix: The IP address stored with each withdrawal request and each checkout consent is now the address of the connection. Before, the plugin took the one sent in the `CF-Connecting-IP` or `X-Forwarded-For` header, which anyone can set to anything. When one of those headers carries another address, it is stored apart and shown as "Forwarded IP (declared by a proxy header, not verified)" in the request, in the personal data export and in the CSV export with personal data. Behind a proxy or a CDN, the connection address is the proxy's.
-* Fix: Characters such as `<`, `&` or quotes typed by the customer showed up as HTML codes (`&lt;`, `&amp;`) in the plugin's emails and in the "Edit data" form. They now show as typed.
-* Fix: Activating the plugin over another version (replaced by hand, or updated while deactivated) skipped part of the update: the Permissions were left with the administrator only, and the steps that run once per update did not run. The update now finishes on the next page load, as with a normal update.
-* Fix: On a site that keeps no version number (installs from 1.0.0, or each subsite of a network activation), withdrawal requests in the trash now count as a previous install, so the Permissions are seeded from the roles that could see the requests instead of the administrator only.
-* Fix: Deactivating the plugin now also removes the scheduled events of the clean-up, and uninstalling it removes its options and events.
-
-= 2.4.5 =
-Security release for WordPress 7.2: shortcodes typed in the withdrawal form no longer run with a page builder. On a network activation, subsite editors no longer get the requests. Also retries the order note clean-up and hardens the CSV export, the email link and the Reply-To.
-
-* Fix: Security. On WordPress 7.2, with a page builder that runs shortcodes once more, a shortcode typed in the details of the form could run on the confirmation screen: the new HTML filter of WordPress 7.2 undid the protection added in 2.4.4. Brackets are now written in a form that survives it, and an encoded bracket typed in the form is treated as a bracket.
-* Fix: The note from the shop shown in My Account no longer runs shortcodes with a page builder.
-* Fix: Multisite. With the plugin activated for the whole network, the editors of every subsite got access to the withdrawal requests, because each subsite was set up as if it were updating from a version without its own permissions. A subsite that never had the plugin now starts like a new install, with access for administrators only. Subsites already set up keep the roles shown in the Permissions section of the settings: check them there.
-* Fix: If the database failed during the clean-up of order notes that runs on update, that pass was counted as done. It now tries again every hour, up to 24 times.
-* Fix: The CSV export of requests also neutralizes a formula after a semicolon or a comma, with spaces or quotes in between, for spreadsheets that split on ";".
-* Fix: The email link in the requests list can no longer carry hidden copies or other fields taken from a crafted address, and it keeps every character an address may have.
-* Fix: A customer name with commas and an address in angle brackets can no longer add recipients to the Reply-To of the shop notification, and a lone "<" in the name no longer shows up as an HTML entity.
-* Fix: On older WordPress versions, such as 6.0, the details box of the form shown again for editing could turn a character reference typed by the customer into the character it stands for. It now shows exactly what was typed.
-* Fix: The screens of the form that show what the customer typed (the confirmation, "Edit data" and the form returned after an error) now tell page caches, proxies and CDNs not to store them. A cache that kept those addresses could show the details after they expired and, if it ignores the query string, to the next visitor of the page.
-* Fix: The help text of the comment for the customer no longer says that it is not stored: it is kept, shown to the customer in My Account and included in the personal data export.
-* Fix: Right-to-left languages: the admin screens of the plugin now mirror their margins, indents and borders.
-
-= 2.4.4 =
-Security release: closes ways for a visitor to run shortcodes through the withdrawal form on sites with a page builder, and cleans order notes that 2.4.3 could leave behind. Update as soon as possible. Also keeps backslashes typed in the form.
-
-* Improved: When the form accepts any reference (unmatched requests allowed, or no WooCommerce), the help under the order number now says so.
-* Improved: The suggested privacy policy text cites Directive 2011/83/EU.
-* Fix: Security. With some page builders, a visitor could run any shortcode of the site by typing it into the withdrawal form, without placing an order. The form now gives that text back without running it.
-* Fix: Security. With a page builder and plain permalinks, shortcodes could also be run through a specially built address of the form page.
-* Fix: Security. A shortcode typed in the details of a request could run when the requests list was opened in its extended view.
-* Fix: Security. The 2.4.3 clean-up of order notes could leave unsafe code behind: it did not run if activating the plugin stored the new version first (manual replacement, update while deactivated, reinstall), and it skipped a very long note that no longer fitted once escaped. Both cases are now cleaned, with one more pass over the order notes when you update. No note is deleted; in a note too long to be escaped, the "<" of that code becomes a "[".
-* Fix: Security. On multisite, whoever managed the plugin settings of a site could put code in the consent text that ran for whoever opened a request. The request screen now filters that text like the checkout does.
-* Fix: Backslashes typed in the form are kept in the request, its order notes and its receipt hash.
-* Fix: The request title keeps text containing "<" and ">".
-* Fix: The form now finds the order when a refund carries the same number.
-* Fix: If the withdrawal page is changed to another content type, the settings now warn that it no longer exists.
-
-= 2.4.3 =
-Security release: fixes a stored XSS through the details field of the public withdrawal form, which reached the request record and its order note. Update as soon as possible. Order notes saved by earlier versions with such code are cleaned on update.
-
-* Fix: Security. The "Affected products / additional information" field of the public withdrawal form could carry HTML that ran in the browser of whoever opened that withdrawal request, or its WooCommerce order, in the admin (stored cross-site scripting). The field is now stored and shown as plain text, both in the request and in the order note. Reported through Wordfence.
-* Fix: Security. The same applied to the comment written when changing the status of a request, which also goes into an order note, for anyone allowed to manage requests but not to publish HTML.
-* Fix: When you update, every order note that still holds that kind of code is rewritten so the code shows as text, also when its withdrawal request was deleted. The rest of each note, and any HTML your other plugins put in notes, is left as it was; a "<" followed by a space in any order note is now stored as its HTML entity, which shows the same. Requests already stored with such code show it as text.
-* Fix: Text with a "<" and a ">" in that field, such as "size < 40 and > 38", lost everything between both signs when saved. It is now kept as typed.
-
-= 2.4.2 =
-Fixes the collapsed and popover legal guarantee notice with themes such as WoodMart and Divi, the excluded-product notice on Divi 5 product layouts and its styles with optimisation plugins. Adds a filter to rename the withdrawal page in My Account. Tested up to WordPress 7.2.
-
-* Improved: Developers can change the address of the "Right of withdrawal" page in My Account with the new `ayudawp_euw_account_endpoint` filter, for example to `/mon-compte/retractation/`. Save Settings > Permalinks once afterwards. The `withdrawal` address keeps working.
-* Improved: Tested up to WordPress 7.2.
-* Fix: With themes that ship a CSS reset, such as WoodMart and Divi, the collapsed legal guarantee notice showed as a line of bold text without its arrow, so it did not look like something to click, and the popover opened stuck to the top left corner instead of in the middle of the screen. Both now look the same with any theme.
-* Fix: On products laid out with Divi 5, the excluded-product notice did not appear. It now shows between the price and the add-to-cart button. If your layout already prints it with the `[ayudawp_withdrawal_excluded_notice]` shortcode, nothing changes, and if you added a snippet to your child theme to move it next to the price, you can remove it.
-* Fix: When an optimisation plugin removes Dashicons for visitors, as DietPress or Perfmatters can, the excluded-product notice lost all its styles. Now it only loses its icon.
-* Fix: A filter on `ayudawp_euw_legal_conditions_text` that returned something other than text printed "Array" or stopped the page with an error. The note now stays as it was.
-
-= 2.4.1 =
-The guarantee order note is now written only when the checkout really showed the notice, and the notice and form shortcodes keep their styles in synced patterns, templates and page builders. The Legal guarantee tab also recommends Scheduled Sales for the Omnibus prior price.
-
-* Improved: The Legal guarantee tab of the settings recommends Scheduled Sales, Discounts and Omnibus Price History for WooCommerce, from the same author, for the EU Omnibus prior price of your sales: it checks the prior price before each sale, shows it on your store and keeps the price history. When it is already active, the tab shows one line with a link to its prior price settings instead. It only appears with WooCommerce active.
-* Improved: The FAQ about the Omnibus Directive recommends it for the prior price.
-* Improved: A new FAQ lists what to check when the guarantee notice does not show at your checkout.
-* Improved: Tested up to WooCommerce 11.3.
-* Fix: The private order note about the legal guarantee notice was written whenever your settings and the cart called for the notice, even on orders whose customer never saw it: with a theme, page builder or checkout plugin that skips the place where it goes, or with an express payment button on the product or cart page that never reaches the checkout. It is now written only when that customer's checkout actually showed the notice, with the language and display mode it showed, so an order with goods and no note points to a checkout that is not showing it.
-* Fix: The `[ayudawp_guarantee_notice]` and `[ayudawp_withdrawal_form]` shortcodes came out without their styles when placed in a synced pattern, a block theme template, a widget or a page builder layout. They now load their styles wherever they are printed.
-
-= 2.4.0 =
-The settings page is now organised in tabs. Also fixes the digital content consent hidden by page builders such as Divi, which blocked those orders: the checkout consents now sit next to the Place order button by default.
-
-* New: You can choose where the checkout consent checkboxes go under **EU Compliance → Settings → Exceptions (Art. 16) → Checkbox location**: next to the Place order button, now the default, or below the order notes, where they were until now. Code that moves them with the `ayudawp_euw_consent_hook` filter still decides, and the setting says so when it finds that filter.
-* Improved: The settings page is organised in six tabs (General, Form and emails, Orders and deadline, Exceptions (Art. 16), Legal guarantee and Help), with the sections side by side on wide screens. Longer explanations fold under "More information", labels such as Recommended, Optional or Required show as tags next to each setting, and help that repeated itself in several fields shows once. All tabs are saved together, and saving brings you back to the tab you were on.
-* Improved: The consent checkboxes keep their tick when WooCommerce refreshes the order review after the customer changes address, shipping or payment method.
-* Fix: With page builders that split the checkout into separate modules, such as Divi, the consent checkboxes ended up inside a section the builder hides, so the digital content consent (Art. 16(m)) could not be ticked and orders with digital content could not be placed. They now sit next to the Place order button by default, a spot every checkout layout keeps.
+* New: The order emails for the customer (on hold, processing, completed and invoice) now confirm the checkout consents they accepted: the exact text they ticked, with the date and time, for digital content and for a service started within the withdrawal period. Art. 8(7) of Directive 2011/83/EU requires this confirmation on a durable medium, and without it a customer who withdraws owes nothing for the digital content. Declined consents are not shown, and the emails to the shop never carry it. The list of emails can be changed with the `ayudawp_euw_consent_email_ids` filter.
+* New: The same confirmation on the order screen of My account and on the order received page, with the classic and the block checkout.
+* New: With WooCommerce, the three emails of the plugin (acknowledgement of receipt, status change and the notice of a new request to the shop) are WooCommerce emails. They use the design of your shop emails and are listed in WooCommerce > Settings > Emails, where you can change their subject, heading, additional content and format (HTML or plain text), and their templates can be overridden from the theme, in `woocommerce/emails/`. They have no switch to turn them off, and when no sender is set in the plugin they go out with the sender of your WooCommerce emails. Without WooCommerce they are still sent in plain text, as before.
+* New: A request sent without logging in can be added to a customer account. The acknowledgement of receipt carries a link that adds it to the account of whoever opens it after logging in, so it can be followed from My account. The link works once and expires after 30 days (`ayudawp_euw_claim_ttl` filter). It is only sent when My account shows the requests to the customer.
+* New: "Withdrawal notice in WooCommerce emails" setting, in Orders and deadline, to choose between the full notice (heading, text and button) and a minimal one (one paragraph with a text link).
+* Improved: New default text for the consent to start a service within the withdrawal period. It now also says that the right of withdrawal is lost once the service has been fully provided, as the Directive asks since the Omnibus reform (Arts. 8(8) and 16(a); Arts. 98.8 and 103.a TRLGDCU in Spain), and it cites Art. 14(3) and Art. 108.4 TRLGDCU for the proportionate payment. If you saved your own text, it is kept as it is: review it, above all if it cites Art. 108.3 TRLGDCU, which is about digital content.
+* Improved: The plugin texts cited Art. 14(4)(a) of the Directive for the proportionate payment of a service started within the withdrawal period. They now cite Art. 14(3), the article that sets that payment. Art. 14(4)(a) is the case in which the customer pays nothing.
+* Improved: With WooCommerce, the `ayudawp_euw_email_subject` filter receives the subject set in WooCommerce > Settings > Emails, with its placeholders already replaced, and what it returns is the final subject.
+* Improved: With WooCommerce and the HTML format, the notice of a new request to the shop is built from its template, so the `ayudawp_euw_admin_email_lines` filter only changes the plain-text version. To change the HTML one, override the template.
+* Fix: The "Try again" button of the order notes clean-up notice now restarts the clean-up only when the clean-up has really given up.
+* Fix: On a network, uninstalling the plugin now removes the scheduled events of the order notes clean-up from every site, not only from the main one.
 
 For older changelog entries, please check the [changelog.txt](https://plugins.svn.wordpress.org/eu-withdrawal-compliance/trunk/changelog.txt) file
 
 == Upgrade Notice ==
 
-= 2.4.6 =
-Large shops: updating from a version older than 2.4.4 no longer runs the order note clean-up inside a page request. It now runs in short background steps on WP-Cron, one process at a time, and WP-CLI can run it at once.
+= 2.5.0 =
+Order emails and My account now confirm the checkout consents the customer accepted, with date and time, as EU law requires. With WooCommerce, the plugin emails use your shop email design. Review your consent text for services if you customised it.
 
 == Support ==
 

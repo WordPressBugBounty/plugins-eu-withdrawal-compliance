@@ -855,7 +855,8 @@ function ayudawp_euw_render_notes_cleanup_notice() {
 		</p>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="ayudawp_euw_retry_notes_cleanup">
-			<?php wp_nonce_field( 'ayudawp_euw_retry_notes_cleanup' ); ?>
+			<?php // A bare hidden input: wp_nonce_field() prints id="_wpnonce", which repeats if another form on the screen has one. ?>
+			<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'ayudawp_euw_retry_notes_cleanup' ) ); ?>">
 			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Try again', 'eu-withdrawal-compliance' ); ?></button></p>
 		</form>
 	</div>
@@ -878,7 +879,13 @@ function ayudawp_euw_handle_retry_notes_cleanup() {
 
 	check_admin_referer( 'ayudawp_euw_retry_notes_cleanup' );
 
-	ayudawp_euw_queue_notes_cleanup( true );
+	// Only a pass that gave up is started again: the notice shows for that state
+	// alone, and a stale form (a second tab, a pass already queued) must not
+	// reset the place of a pass that is under way. The flag is the autoloaded one
+	// the notice reads.
+	if ( 'failed' === get_option( AYUDAWP_EUW_NOTES_PENDING_FLAG ) ) {
+		ayudawp_euw_queue_notes_cleanup( true );
+	}
 
 	$back = wp_get_referer();
 

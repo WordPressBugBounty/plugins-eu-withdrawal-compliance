@@ -58,6 +58,20 @@ function ayudawp_euw_get_notice_email_ids( $order = null ) {
 }
 
 /**
+ * How the withdrawal notice looks in WooCommerce emails: 'full' or 'minimal'.
+ *
+ * Full is the heading, the text and a button. Minimal is one paragraph with a
+ * text link, for shops whose emails are already long. Both say the same: the
+ * 14 days, when they start and where the withdrawal function is.
+ *
+ * @return string 'full' or 'minimal'.
+ */
+function ayudawp_euw_get_email_notice_style() {
+
+	return ( 'minimal' === get_option( 'ayudawp_euw_email_notice_style', 'full' ) ) ? 'minimal' : 'full';
+}
+
+/**
  * Print the withdrawal notice inside WooCommerce emails.
  *
  * Hooked to woocommerce_email_after_order_table for selected email types.
@@ -97,6 +111,8 @@ function ayudawp_euw_inject_email_notice( $order, $sent_to_admin, $plain_text, $
 	// On an order that mixes both, the products the right does not apply to.
 	$excluded_names = ayudawp_euw_get_mixed_order_excluded_names( $order );
 
+	$style = ayudawp_euw_get_email_notice_style();
+
 	if ( $plain_text ) {
 
 		// Not esc_html(): WooCommerce strips the tags of the plain-text body and
@@ -106,8 +122,14 @@ function ayudawp_euw_inject_email_notice( $order, $sent_to_admin, $plain_text, $
 		// so "l'ordine" arrived as "lordine". wp_kses() with no allowed tags still
 		// strips markup and leaves quotes alone.
 		echo "\n\n----------\n";
-		echo wp_kses( __( 'Right of withdrawal', 'eu-withdrawal-compliance' ), array() ) . "\n";
-		echo wp_kses( __( 'You have 14 days to exercise your withdrawal right without giving any reason (for goods, counted from delivery; for services and digital content, from the day the contract was concluded). To do so, use our online withdrawal function:', 'eu-withdrawal-compliance' ), array() ) . "\n";
+
+		if ( 'minimal' === $style ) {
+			echo wp_kses( __( 'You can withdraw from this purchase within 14 days without giving any reason (for goods, counted from delivery; for services and digital content, from the day the contract was concluded), using our withdrawal form:', 'eu-withdrawal-compliance' ), array() ) . "\n";
+		} else {
+			echo wp_kses( __( 'Right of withdrawal', 'eu-withdrawal-compliance' ), array() ) . "\n";
+			echo wp_kses( __( 'You have 14 days to exercise your withdrawal right without giving any reason (for goods, counted from delivery; for services and digital content, from the day the contract was concluded). To do so, use our online withdrawal function:', 'eu-withdrawal-compliance' ), array() ) . "\n";
+		}
+
 		echo esc_url( $page_url ) . "\n";
 
 		if ( ! empty( $excluded_names ) ) {
@@ -119,6 +141,30 @@ function ayudawp_euw_inject_email_notice( $order, $sent_to_admin, $plain_text, $
 				),
 				array()
 			) . "\n";
+		}
+
+		return;
+	}
+
+	if ( 'minimal' === $style ) {
+
+		echo '<p>' . wp_kses(
+			sprintf(
+				/* translators: %s: URL of the withdrawal form. */
+				__( 'You can withdraw from this purchase within 14 days without giving any reason (for goods, counted from delivery; for services and digital content, from the day the contract was concluded), using our <a href="%s">withdrawal form</a>.', 'eu-withdrawal-compliance' ),
+				esc_url( $page_url )
+			),
+			array( 'a' => array( 'href' => array() ) )
+		) . '</p>';
+
+		if ( ! empty( $excluded_names ) ) {
+			echo '<p>' . esc_html(
+				sprintf(
+					/* translators: %s: comma-separated names of the products in the order that are excluded from the right of withdrawal. */
+					__( 'The right of withdrawal does not apply to these items in your order: %s.', 'eu-withdrawal-compliance' ),
+					implode( ', ', $excluded_names )
+				)
+			) . '</p>';
 		}
 
 		return;

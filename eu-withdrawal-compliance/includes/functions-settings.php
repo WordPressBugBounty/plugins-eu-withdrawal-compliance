@@ -162,6 +162,14 @@ function ayudawp_euw_register_settings() {
 	);
 
 	add_settings_field(
+		'ayudawp_euw_email_notice_style',
+		__( 'Withdrawal notice in WooCommerce emails', 'eu-withdrawal-compliance' ),
+		'ayudawp_euw_field_email_notice_style_callback',
+		'ayudawp-euw-settings',
+		'ayudawp_euw_eligibility_section'
+	);
+
+	add_settings_field(
 		'ayudawp_euw_exclusions_in_orders',
 		__( 'Orders with excluded products', 'eu-withdrawal-compliance' ),
 		'ayudawp_euw_field_exclusions_in_orders_callback',
@@ -215,7 +223,7 @@ function ayudawp_euw_register_settings() {
 		'ayudawp-euw-settings'
 	);
 
-	// Checkout consent settings (Art. 16(m) and Art. 14(4)(a)).
+	// Checkout consent settings (Art. 16(m) and Art. 14(3)).
 	register_setting(
 		'ayudawp_euw_settings_group',
 		'ayudawp_euw_consent_a_enabled',
@@ -397,6 +405,17 @@ function ayudawp_euw_register_settings() {
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_email',
 			'default'           => '',
+		)
+	);
+
+	// Full or minimal withdrawal notice in the WooCommerce order emails.
+	register_setting(
+		'ayudawp_euw_settings_group',
+		'ayudawp_euw_email_notice_style',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'ayudawp_euw_sanitize_email_notice_style',
+			'default'           => 'full',
 		)
 	);
 
@@ -1569,6 +1588,45 @@ function ayudawp_euw_field_allowed_statuses_callback() {
 }
 
 /**
+ * Withdrawal notice style in WooCommerce emails: full or minimal.
+ */
+function ayudawp_euw_field_email_notice_style_callback() {
+
+	$value = ayudawp_euw_get_email_notice_style();
+
+	$options = array(
+		'full'    => __( 'Full: heading, text and button', 'eu-withdrawal-compliance' ),
+		'minimal' => __( 'Minimal: one paragraph with a text link', 'eu-withdrawal-compliance' ),
+	);
+
+	echo '<select name="ayudawp_euw_email_notice_style" id="ayudawp_euw_email_notice_style">';
+
+	foreach ( $options as $key => $label ) {
+		printf(
+			'<option value="%1$s" %2$s>%3$s</option>',
+			esc_attr( $key ),
+			selected( $value, $key, false ),
+			esc_html( $label )
+		);
+	}
+
+	echo '</select>';
+
+	echo '<p class="description">' . esc_html__( 'How the notice looks in the order emails ticked above. Both say the same: the 14 days, when they start and where the withdrawal form is. The confirmation of the checkout consents is not affected.', 'eu-withdrawal-compliance' ) . '</p>';
+}
+
+/**
+ * Sanitize the withdrawal notice style.
+ *
+ * @param mixed $value Submitted value.
+ * @return string 'full' or 'minimal'.
+ */
+function ayudawp_euw_sanitize_email_notice_style( $value ) {
+
+	return ( is_string( $value ) && 'minimal' === $value ) ? 'minimal' : 'full';
+}
+
+/**
  * "Orders with excluded products" checkbox callback.
  */
 function ayudawp_euw_field_exclusions_in_orders_callback() {
@@ -1794,7 +1852,7 @@ function ayudawp_euw_consent_section_callback() {
 
 	echo '<p>' . esc_html__( 'These two checkboxes can be injected at the WooCommerce checkout for products (or product categories) that you flag in the product editor. They cover the two checkout-time consents the EU consumer-rights regime expects when you want to apply specific exceptions to the right of withdrawal.', 'eu-withdrawal-compliance' ) . '</p>';
 
-	echo '<p>' . esc_html__( 'Each checkbox shows at checkout only when the cart holds a product whose withdrawal status asks for it, set on the product or inherited from its category: “Digital content (Art. 16(m))” for the first, “Service started early (Art. 14(4)(a))” for the second.', 'eu-withdrawal-compliance' ) . '</p>';
+	echo '<p>' . esc_html__( 'Each checkbox shows at checkout only when the cart holds a product whose withdrawal status asks for it, set on the product or inherited from its category: “Digital content (Art. 16(m))” for the first, “Service started early (Art. 14(3))” for the second.', 'eu-withdrawal-compliance' ) . '</p>';
 
 	if ( class_exists( 'WooCommerce' ) && ayudawp_euw_checkout_uses_block() ) {
 
@@ -1976,7 +2034,7 @@ function ayudawp_euw_field_consent_b_callback() {
 		<p class="description">
 			<?php
 			echo wp_kses(
-				ayudawp_euw_without_badge( __( '<strong>Optional.</strong> Useful for ongoing services (maintenance plans, consultancy, SaaS, subscriptions). Backed by Article 14(4)(a) of Directive 2011/83/EU (Art. 108.3 TRLGDCU in Spain). With this checkbox accepted and recorded, you may charge a pro-rated amount for the work done if the customer withdraws within the 14-day window. Without it, an early withdrawal forces a full refund regardless of the work already delivered.', 'eu-withdrawal-compliance' ) ),
+				ayudawp_euw_without_badge( __( '<strong>Optional.</strong> Useful for ongoing services (maintenance plans, consultancy, SaaS, subscriptions). Backed by Article 14(3) of Directive 2011/83/EU (Art. 108.4 TRLGDCU in Spain). With this checkbox accepted and recorded, you may charge a pro-rated amount for the work done if the customer withdraws within the 14-day window. Without it, an early withdrawal forces a full refund regardless of the work already delivered.', 'eu-withdrawal-compliance' ) ),
 				array( 'strong' => array() )
 			);
 			?>
@@ -2010,7 +2068,7 @@ function ayudawp_euw_field_consent_b_callback() {
 					echo esc_html(
 						sprintf(
 							/* translators: 1: number of products, 2: number of product categories. */
-							__( 'This consent is off, but some products or categories are set to “Service started early (Art. 14(4)(a))” (products: %1$d, categories: %2$d). Without the customer\'s express request at checkout you cannot charge for the part of the service already provided if they withdraw. Switch it on, or change their status.', 'eu-withdrawal-compliance' ),
+							__( 'This consent is off, but some products or categories are set to “Service started early (Art. 14(3))” (products: %1$d, categories: %2$d). Without the customer\'s express request at checkout you cannot charge for the part of the service already provided if they withdraw. Switch it on, or change their status.', 'eu-withdrawal-compliance' ),
 							$usage['products'],
 							$usage['categories']
 						)
@@ -2020,7 +2078,7 @@ function ayudawp_euw_field_consent_b_callback() {
 			</div>
 		<?php elseif ( 'yes' === $enabled && ! $usage['products'] && ! $usage['categories'] ) : ?>
 			<p class="description ayudawp-euw-status">
-				<?php esc_html_e( 'No product or category is set to “Service started early (Art. 14(4)(a))” yet, so this checkbox does not show at checkout.', 'eu-withdrawal-compliance' ); ?>
+				<?php esc_html_e( 'No product or category is set to “Service started early (Art. 14(3))” yet, so this checkbox does not show at checkout.', 'eu-withdrawal-compliance' ); ?>
 			</p>
 		<?php endif; ?>
 	</fieldset>
@@ -2850,6 +2908,19 @@ function ayudawp_euw_emails_section_callback() {
 
 	// The note on the three status-email editors below, said once here.
 	echo '<p>' . esc_html__( 'Leave it empty to use the bundled text shown in the field, which follows the language of the shop. The order number and a sober sign-off are always appended automatically, as is any per-request comment you add when changing the status.', 'eu-withdrawal-compliance' ) . '</p>';
+
+	// With WooCommerce the three emails are WooCommerce emails too: their
+	// subject, heading, extra text and format live in its own email list.
+	if ( class_exists( 'WC_Email' ) ) {
+		echo '<p>' . wp_kses(
+			sprintf(
+				/* translators: %s: URL of WooCommerce > Settings > Emails. */
+				__( 'With WooCommerce, these emails use the design of your shop emails and are listed in <a href="%s">WooCommerce &gt; Settings &gt; Emails</a>, where you can change their subject, heading, additional content and format. The sender and the texts of the status emails are set here.', 'eu-withdrawal-compliance' ),
+				esc_url( admin_url( 'admin.php?page=wc-settings&tab=email' ) )
+			),
+			array( 'a' => array( 'href' => array() ) )
+		) . '</p>';
+	}
 }
 
 /**
@@ -3302,6 +3373,7 @@ function ayudawp_euw_settings_field_badge( $field_id ) {
 		'ayudawp_euw_page_id'                       => array( 'required', '' ),
 		'ayudawp_euw_account_status_enabled'        => array( 'recommended', '' ),
 		'ayudawp_euw_allowed_statuses'              => array( 'recommended', '' ),
+		'ayudawp_euw_email_notice_style'            => array( 'optional', '' ),
 		'ayudawp_euw_exclusions_in_orders'          => array( 'recommended', '' ),
 		'ayudawp_euw_accept_unmatched'              => array( 'optional', '' ),
 		'ayudawp_euw_deadline_basis'                => array( 'recommended', '' ),

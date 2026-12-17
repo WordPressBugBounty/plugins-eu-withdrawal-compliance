@@ -8,7 +8,7 @@
  * - Type A (mandatory): Article 16(m) of Directive 2011/83/EU. Required for
  *   digital content supplied on a non-tangible medium so the consumer
  *   acknowledges losing the withdrawal right upon starting access.
- * - Type B (optional): Article 14(4)(a) of Directive 2011/83/EU. Lets the
+ * - Type B (optional): Article 14(3) of Directive 2011/83/EU. Lets the
  *   trader charge a pro-rated amount when the service starts within the
  *   14-day window at the consumer's explicit request.
  *
@@ -47,13 +47,17 @@ function ayudawp_euw_consent_a_default_text() {
 }
 
 /**
- * Default text for the Type B consent checkbox (Art. 14(4)(a), prorated service).
+ * Default text for the Type B consent checkbox (Art. 14(3), prorated service).
  *
  * @return string
  */
 function ayudawp_euw_consent_b_default_text() {
 
-	return __( 'I expressly request that the service starts within the 14-day withdrawal period. I understand that if I withdraw before the period ends, I will have to pay the amount proportionate to the service already provided up to the date of my withdrawal request, under Article 14(4)(a) of Directive 2011/83/EU (Art. 108.3 TRLGDCU in Spain).', 'eu-withdrawal-compliance' );
+	// Since the Omnibus Directive, the express request has to come with the
+	// acknowledgement that the right is lost once the service is fully provided
+	// (Art. 8(8) and 16(a); TRLGDCU 98.8 and 103.a). The pro-rata payment is
+	// Art. 14(3) (TRLGDCU 108.4; 108.3 is about digital content).
+	return __( 'I expressly request that the service starts within the 14-day withdrawal period. I understand that if I withdraw before it ends, I will have to pay for the part of the service already provided up to the date of my withdrawal request, and that once the service has been fully provided I will no longer have the right of withdrawal, under Articles 8(8), 14(3) and 16(a) of Directive 2011/83/EU (Arts. 98.8, 103.a and 108.4 TRLGDCU in Spain).', 'eu-withdrawal-compliance' );
 }
 
 /**
@@ -207,7 +211,7 @@ function ayudawp_euw_consent_applies( $type ) {
 	 * or never asking a returning customer twice.
 	 *
 	 * @param bool   $applies Whether the consent applies.
-	 * @param string $type    Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(4)(a)).
+	 * @param string $type    Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(3)).
 	 */
 	return (bool) apply_filters( 'ayudawp_euw_consent_applies', $applies, $type );
 }
@@ -235,7 +239,7 @@ function ayudawp_euw_consent_is_required( $type ) {
 	 * Filters whether a checkout consent is mandatory.
 	 *
 	 * @param bool   $required Whether the consent must be accepted.
-	 * @param string $type     Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(4)(a)).
+	 * @param string $type     Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(3)).
 	 */
 	return (bool) apply_filters( 'ayudawp_euw_consent_is_required', $required, $type );
 }
@@ -252,7 +256,7 @@ function ayudawp_euw_consent_error_message( $type ) {
 		return __( 'You must accept the digital content consent required to apply the withdrawal-right exception under Article 16(m) of Directive 2011/83/EU.', 'eu-withdrawal-compliance' );
 	}
 
-	return __( 'You must accept the early service start consent under Article 14(4)(a) of Directive 2011/83/EU to place this order.', 'eu-withdrawal-compliance' );
+	return __( 'You must accept the early service start consent under Article 14(3) of Directive 2011/83/EU to place this order.', 'eu-withdrawal-compliance' );
 }
 
 /**

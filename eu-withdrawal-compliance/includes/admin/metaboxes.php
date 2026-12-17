@@ -275,7 +275,7 @@ function ayudawp_euw_render_metabox_checkout_consents( $post_id ) {
 
 	$types = array(
 		'a' => __( 'Type A — Digital content (Art. 16(m))', 'eu-withdrawal-compliance' ),
-		'b' => __( 'Type B — Service started early (Art. 14(4)(a))', 'eu-withdrawal-compliance' ),
+		'b' => __( 'Type B — Service started early (Art. 14(3))', 'eu-withdrawal-compliance' ),
 	);
 
 	$rendered_any = false;

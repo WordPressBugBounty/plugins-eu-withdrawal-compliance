@@ -461,16 +461,17 @@ function ayudawp_euw_handle_confirm() {
 	/**
 	 * Fires after a withdrawal request has been processed.
 	 *
-	 * The values in `$data` are what the customer typed, as plain text: they went
-	 * through the sanitising functions (sanitize_text_field(), sanitize_email(),
-	 * sanitize_textarea_field()), which prepare a value for storage and do not
-	 * escape it for output. A "< a href=...>" or a quote can still be in them. Whoever
+	 * The values in `$data` went through the sanitising functions
+	 * (sanitize_text_field(), sanitize_email(), sanitize_textarea_field()), which
+	 * prepare a value for storage and do not escape it for output. They are not
+	 * the raw input: tags are stripped and an unclosed "<" becomes an entity
+	 * (sanitize_text_field()). A "< a href=...>" or a quote can still be in them. Whoever
 	 * prints them escapes them for the place where they go (esc_html(), esc_attr(),
 	 * esc_url(), wp_json_encode()...), and the details are not the escaped text that
 	 * is stored on the request.
 	 *
 	 * @param int   $post_id Withdrawal CPT ID.
-	 * @param array $data    Submission data: name, email, order, scope and details, as plain text.
+	 * @param array $data    Submission data: name, email, order, scope and details, sanitised.
 	 */
 	do_action(
 		'ayudawp_euw_after_submission',

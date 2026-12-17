@@ -125,7 +125,7 @@ function ayudawp_euw_translate_page_id( $page_id ) {
  * in. The plugin's product metadata (the `_ayudawp_euw_withdrawal_status` meta)
  * is set on the original product, while Polylang and WPML serve a separate post
  * per language, so a translated product would otherwise look unflagged: no
- * excluded-product notice, no Art. 16(m) / 14(4)(a) consent at checkout and no
+ * excluded-product notice, no Art. 16(m) / 14(3) consent at checkout and no
  * excluded item recorded on the order.
  *
  * The given ID is returned unchanged when no multilingual plugin is active,

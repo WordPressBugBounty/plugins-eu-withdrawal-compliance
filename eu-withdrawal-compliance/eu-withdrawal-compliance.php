@@ -3,7 +3,7 @@
  * Plugin Name:       EU Withdrawal and Legal Guarantee Compliance
  * Plugin URI:        https://servicios.ayudawp.com
  * Description:       Free EU consumer-rights toolkit: withdrawal function (Directive 2023/2673) and the harmonised legal guarantee notice (Directive 2024/825), checkout consents, Annex I.B model form, Article 16 exclusions, SHA-256 proof, native GDPR integration.
- * Version:           2.4.6
+ * Version:           2.5.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Fernando Tellado
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'AYUDAWP_EUW_VERSION', '2.4.6' );
+define( 'AYUDAWP_EUW_VERSION', '2.5.0' );
 define( 'AYUDAWP_EUW_FILE', __FILE__ );
 define( 'AYUDAWP_EUW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AYUDAWP_EUW_URL', plugin_dir_url( __FILE__ ) );
@@ -36,6 +36,7 @@ require_once AYUDAWP_EUW_DIR . 'includes/functions-form.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-shortcode.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-handler.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-emails.php';
+require_once AYUDAWP_EUW_DIR . 'includes/functions-claim.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-admin.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-assets.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-settings.php';
@@ -44,6 +45,7 @@ require_once AYUDAWP_EUW_DIR . 'includes/functions-notes-cleanup.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-emails-wc.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-exclusions.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-checkout-consent.php';
+require_once AYUDAWP_EUW_DIR . 'includes/functions-consent-confirmation.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-annex-b.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-guarantee.php';
 require_once AYUDAWP_EUW_DIR . 'includes/functions-guarantee-checkout.php';
@@ -143,7 +145,7 @@ function ayudawp_euw_activate() {
 		$p_digital  = __( 'When you purchase digital content (downloadable files, streamed videos, online courses with immediate access, software licences, etc.) and expressly request its immediate supply, acknowledging that you lose the withdrawal right by doing so, the 14-day withdrawal period no longer applies — Art. 16(m) of Directive 2011/83/EU. The express consent is collected at checkout.', 'eu-withdrawal-compliance' );
 
 		$h3_service = __( 'Services started during the withdrawal period at your request', 'eu-withdrawal-compliance' );
-		$p_service  = __( 'When you ask us to start providing a service before the 14-day withdrawal period has expired, you may still withdraw, but you owe us a pro-rated amount for the work already performed — Art. 14(4)(a) of Directive 2011/83/EU. Your express request is collected at checkout.', 'eu-withdrawal-compliance' );
+		$p_service  = __( 'When you ask us to start providing a service before the 14-day withdrawal period has expired, you may still withdraw, but you owe us a pro-rated amount for the work already performed — Art. 14(3) of Directive 2011/83/EU. Your express request is collected at checkout.', 'eu-withdrawal-compliance' );
 
 		$h3_goods = __( 'Custom-made, perishable, hygiene-sealed or sealed media items', 'eu-withdrawal-compliance' );
 		$p_goods  = __( 'Items made to your specifications or clearly personalised, goods likely to deteriorate or expire rapidly (perishables), items sealed for hygiene or health protection and unsealed after delivery, and sealed audio, video or software recordings unsealed after delivery are excluded from the right of withdrawal — Art. 16(a), (c), (d), (e), (i) of Directive 2011/83/EU.', 'eu-withdrawal-compliance' );

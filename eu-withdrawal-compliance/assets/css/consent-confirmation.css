@@ -1,0 +1,38 @@
+/* Confirmation of the checkout consents, on the order view and the thank-you page. */
+.ayudawp-euw-consents.ayudawp-euw-consents {
+	margin: 0 0 2em;
+	padding: 1.25em 1.5em;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 4px;
+}
+
+.ayudawp-euw-consents .ayudawp-euw-consents__title {
+	margin: 0 0 0.25em;
+}
+
+.ayudawp-euw-consents .ayudawp-euw-consents__intro {
+	margin: 0 0 1em;
+	opacity: 0.8;
+}
+
+.ayudawp-euw-consents .ayudawp-euw-consents__list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(16em, 1fr));
+	gap: 1.5em;
+}
+
+.ayudawp-euw-consents .ayudawp-euw-consents__label {
+	margin: 0 0 0.25em;
+	font-weight: 700;
+}
+
+.ayudawp-euw-consents .ayudawp-euw-consents__text {
+	margin: 0 0 0.4em;
+	font-style: italic;
+}
+
+.ayudawp-euw-consents .ayudawp-euw-consents__time {
+	margin: 0;
+	font-size: 0.9em;
+	opacity: 0.8;
+}

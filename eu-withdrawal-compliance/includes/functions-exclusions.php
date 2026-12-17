@@ -155,7 +155,7 @@ function ayudawp_euw_get_withdrawal_status_options() {
 	return array(
 		'standard'             => __( 'Standard — withdrawal applies', 'eu-withdrawal-compliance' ),
 		'art16m_digital'       => __( 'Digital content (Art. 16(m)) — excluded, requires mandatory consent at checkout', 'eu-withdrawal-compliance' ),
-		'art14_4a_service'     => __( 'Service started early (Art. 14(4)(a)) — withdrawal applies, optional consent at checkout for pro-rata billing', 'eu-withdrawal-compliance' ),
+		'art14_4a_service'     => __( 'Service started early (Art. 14(3)) — withdrawal applies, optional consent at checkout for pro-rata billing', 'eu-withdrawal-compliance' ),
 		'art16l_accommodation' => __( 'Dated accommodation, transport, car rental, catering or leisure (Art. 16(l)) — excluded, no consent needed', 'eu-withdrawal-compliance' ),
 		'art16_other'          => __( 'Other Article 16 exception — excluded (perishable, custom-made, hygiene-sealed, sealed media, etc.), no consent needed', 'eu-withdrawal-compliance' ),
 	);
@@ -182,7 +182,7 @@ function ayudawp_euw_is_valid_withdrawal_status( $status ) {
  * The three excluded statuses are Article 16(m) sealed digital content,
  * Article 16(l) dated services (accommodation, transport, car rental,
  * catering, leisure) and the generic "other Article 16 exception". The
- * service-start status (Art. 14(4)(a)) is *not* excluded — the consumer keeps
+ * service-start status (Art. 14(3)) is *not* excluded — the consumer keeps
  * the right and only the pro-rata billing changes — so it returns false.
  *
  * Centralises the membership test that used to be repeated inline across the

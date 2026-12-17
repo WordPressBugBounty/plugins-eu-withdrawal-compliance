@@ -1,0 +1,262 @@
+<?php
+/**
+ * Confirmation of the checkout consents, for the customer.
+ *
+ * Since the Omnibus Directive, the exceptions that rest on a checkout consent
+ * need the trader to confirm that consent on a durable medium: Article 8(7)(b)
+ * of Directive 2011/83/EU, which Article 16(m)(iii) makes a condition of the
+ * digital-content exception (TRLGDCU 98.7.b and 103.m 3.º in Spain). Without
+ * it, a customer who withdraws owes nothing for the content (Article
+ * 14(4)(b)(iii); TRLGDCU 108.5.b 3.º).
+ *
+ * The consents are stored on the order at checkout (functions-checkout-consent.php)
+ * with the exact text shown and the moment they were given. This module sends
+ * them back to the customer: in the WooCommerce order emails, and on the order
+ * screens of My Account and the thank-you page.
+ *
+ * It does not hang off the withdrawal notice. An order that holds only
+ * excluded products gets no withdrawal notice, and those orders (digital
+ * content only) are the ones that need this confirmation the most.
+ *
+ * @package AyudaWP_EU_Withdrawal
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The consents the customer accepted on an order, as stored at checkout.
+ *
+ * A declined consent is left out: there is nothing to confirm, and the shop
+ * cannot rely on it. The text is the snapshot taken when the order was placed,
+ * in the language of that checkout, never the current setting.
+ *
+ * @param WC_Order|mixed $order Order.
+ * @return array<int, array{type: string, label: string, text: string, time: int}> Accepted consents, A first.
+ */
+function ayudawp_euw_get_accepted_consents( $order ) {
+
+	if ( ! is_object( $order ) || ! method_exists( $order, 'get_meta' ) ) {
+		return array();
+	}
+
+	$labels = array(
+		'a' => __( 'Digital content', 'eu-withdrawal-compliance' ),
+		'b' => __( 'Service started within the withdrawal period', 'eu-withdrawal-compliance' ),
+	);
+
+	$consents = array();
+
+	foreach ( $labels as $type => $label ) {
+
+		if ( 'yes' !== $order->get_meta( '_ayudawp_euw_consent_' . $type . '_accepted', true ) ) {
+			continue;
+		}
+
+		$text = $order->get_meta( '_ayudawp_euw_consent_' . $type . '_text', true );
+
+		if ( ! is_string( $text ) || '' === trim( $text ) ) {
+			continue;
+		}
+
+		// Written with gmdate( 'c' ), so strtotime() reads it as UTC.
+		$stamp = $order->get_meta( '_ayudawp_euw_consent_' . $type . '_timestamp', true );
+		$time  = is_string( $stamp ) ? strtotime( $stamp ) : false;
+
+		$consents[] = array(
+			'type'  => $type,
+			'label' => $label,
+			'text'  => $text,
+			'time'  => ( false === $time ) ? 0 : (int) $time,
+		);
+	}
+
+	return $consents;
+}
+
+/**
+ * "Accepted on <date> at <time>", in the shop's time zone and formats.
+ *
+ * The time zone abbreviation goes with it, because the customer may live in
+ * another one and the email is kept as proof.
+ *
+ * @param int $time Unix timestamp. 0 when the order did not record one.
+ * @return string Line to print, or an empty string.
+ */
+function ayudawp_euw_consent_time_line( $time ) {
+
+	if ( $time <= 0 ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: 1: date, 2: time with its time zone, both in the shop's formats. */
+		__( 'Accepted on %1$s at %2$s', 'eu-withdrawal-compliance' ),
+		wp_date( (string) get_option( 'date_format' ), $time ),
+		wp_date( trim( (string) get_option( 'time_format' ) . ' T' ), $time )
+	);
+}
+
+/**
+ * The consent text between quotation marks, not escaped.
+ *
+ * The quotation marks are translatable, so each language uses its own. Every
+ * caller escapes the result where it prints it: with wp_kses() and
+ * ayudawp_euw_consent_allowed_html() in HTML, because the text is written in
+ * the settings by whoever manages the plugin, who on a network is the
+ * administrator of a subsite and has no unfiltered_html; and with wp_kses()
+ * and no allowed tags in plain text.
+ *
+ * @param string $text Stored consent text.
+ * @return string Quoted text, not escaped.
+ */
+function ayudawp_euw_consent_quote( $text ) {
+
+	return sprintf(
+		/* translators: %s: text of a consent checkbox, as the customer accepted it. Use the quotation marks of your language. */
+		_x( '“%s”', 'consent text in quotation marks', 'eu-withdrawal-compliance' ),
+		$text
+	);
+}
+
+/**
+ * WooCommerce emails that carry the confirmation.
+ *
+ * A fixed list, not the statuses ticked in "Show withdrawal option for": the
+ * confirmation is owed for every order with an accepted consent, whatever the
+ * shop decided about the withdrawal button. These are the emails a customer
+ * gets for a placed order, so one of them always goes out.
+ *
+ * @return array<int, string> Email IDs.
+ */
+function ayudawp_euw_get_consent_email_ids() {
+
+	$email_ids = array(
+		'customer_on_hold_order',
+		'customer_processing_order',
+		'customer_completed_order',
+		'customer_invoice',
+	);
+
+	/**
+	 * Filter the WooCommerce emails that confirm the checkout consents.
+	 *
+	 * @param array $email_ids Email IDs.
+	 */
+	return (array) apply_filters( 'ayudawp_euw_consent_email_ids', $email_ids );
+}
+
+/**
+ * Print the confirmation of the consents in a WooCommerce email.
+ *
+ * Before the withdrawal notice (priority 20), right after the order table.
+ *
+ * @param object $order         WC_Order instance.
+ * @param bool   $sent_to_admin Whether the email is going to the admin.
+ * @param bool   $plain_text    Whether the email is plain text.
+ * @param object $email         WC_Email instance.
+ */
+function ayudawp_euw_email_consent_confirmation( $order, $sent_to_admin, $plain_text, $email ) {
+
+	if ( $sent_to_admin ) {
+		return;
+	}
+
+	$email_id = isset( $email->id ) ? $email->id : '';
+
+	if ( ! in_array( $email_id, ayudawp_euw_get_consent_email_ids(), true ) ) {
+		return;
+	}
+
+	$consents = ayudawp_euw_get_accepted_consents( $order );
+
+	if ( empty( $consents ) ) {
+		return;
+	}
+
+	if ( $plain_text ) {
+
+		// wp_kses() with no allowed tags, not esc_html(): see the same choice in
+		// ayudawp_euw_inject_email_notice().
+		echo "\n\n----------\n";
+		echo wp_kses( __( 'Confirmation of your consent', 'eu-withdrawal-compliance' ), array() ) . "\n";
+		echo wp_kses( __( 'Please keep this email. It confirms what you agreed to when you placed this order.', 'eu-withdrawal-compliance' ), array() ) . "\n";
+
+		foreach ( $consents as $consent ) {
+			echo "\n" . wp_kses( $consent['label'], array() ) . "\n";
+			echo wp_kses( ayudawp_euw_consent_quote( $consent['text'] ), array() ) . "\n";
+
+			$time_line = ayudawp_euw_consent_time_line( $consent['time'] );
+
+			if ( '' !== $time_line ) {
+				echo wp_kses( $time_line, array() ) . "\n";
+			}
+		}
+
+		return;
+	}
+
+	?>
+	<div style="margin: 0 0 24px;">
+		<h2><?php esc_html_e( 'Confirmation of your consent', 'eu-withdrawal-compliance' ); ?></h2>
+		<p><?php esc_html_e( 'Please keep this email. It confirms what you agreed to when you placed this order.', 'eu-withdrawal-compliance' ); ?></p>
+		<?php foreach ( $consents as $consent ) : ?>
+			<p style="margin-bottom: 4px;"><strong><?php echo esc_html( $consent['label'] ); ?></strong></p>
+			<p style="margin-bottom: 6px; font-style: italic;"><?php echo wp_kses( ayudawp_euw_consent_quote( $consent['text'] ), ayudawp_euw_consent_allowed_html() ); ?></p>
+			<?php $time_line = ayudawp_euw_consent_time_line( $consent['time'] ); ?>
+			<?php if ( '' !== $time_line ) : ?>
+				<p style="margin-bottom: 18px; color: #636363;"><?php echo esc_html( $time_line ); ?></p>
+			<?php endif; ?>
+		<?php endforeach; ?>
+	</div>
+	<?php
+}
+add_action( 'woocommerce_email_after_order_table', 'ayudawp_euw_email_consent_confirmation', 15, 4 );
+
+/**
+ * Print the confirmation of the consents on the order screens of the shop.
+ *
+ * The order view in My Account and the thank-you page, classic and block
+ * (the Order Confirmation block fires the same hook). WooCommerce only shows
+ * those screens to the owner of the order, or to whoever holds its order key.
+ *
+ * @param WC_Order|mixed $order Order.
+ */
+function ayudawp_euw_account_consent_confirmation( $order ) {
+
+	$consents = ayudawp_euw_get_accepted_consents( $order );
+
+	if ( empty( $consents ) ) {
+		return;
+	}
+
+	// Enqueued here so the stylesheet only loads where there is something to
+	// show; WordPress prints a late style in the footer.
+	wp_enqueue_style(
+		'ayudawp-euw-consent-confirmation',
+		AYUDAWP_EUW_URL . 'assets/css/consent-confirmation.css',
+		array(),
+		AYUDAWP_EUW_VERSION
+	);
+
+	?>
+	<section class="ayudawp-euw-consents">
+		<h2 class="ayudawp-euw-consents__title"><?php esc_html_e( 'Confirmation of your consent', 'eu-withdrawal-compliance' ); ?></h2>
+		<p class="ayudawp-euw-consents__intro"><?php esc_html_e( 'What you agreed to when you placed this order. We also sent it to you by email.', 'eu-withdrawal-compliance' ); ?></p>
+		<div class="ayudawp-euw-consents__list">
+			<?php foreach ( $consents as $consent ) : ?>
+				<div class="ayudawp-euw-consents__item">
+					<p class="ayudawp-euw-consents__label"><?php echo esc_html( $consent['label'] ); ?></p>
+					<p class="ayudawp-euw-consents__text"><?php echo wp_kses( ayudawp_euw_consent_quote( $consent['text'] ), ayudawp_euw_consent_allowed_html() ); ?></p>
+					<?php $time_line = ayudawp_euw_consent_time_line( $consent['time'] ); ?>
+					<?php if ( '' !== $time_line ) : ?>
+						<p class="ayudawp-euw-consents__time"><?php echo esc_html( $time_line ); ?></p>
+					<?php endif; ?>
+				</div>
+			<?php endforeach; ?>
+		</div>
+	</section>
+	<?php
+}
+add_action( 'woocommerce_order_details_after_order_table', 'ayudawp_euw_account_consent_confirmation', 5 );

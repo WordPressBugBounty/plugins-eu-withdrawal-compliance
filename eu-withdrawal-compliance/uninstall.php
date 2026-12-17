@@ -22,6 +22,11 @@ $ayudawp_euw_options = array(
 	'ayudawp_euw_account_status_enabled',
 	// Eligibility and deadline.
 	'ayudawp_euw_allowed_statuses',
+	'ayudawp_euw_email_notice_style',
+	// Settings of its WooCommerce emails (WC_Settings_API::get_option_key()).
+	'woocommerce_ayudawp_euw_receipt_settings',
+	'woocommerce_ayudawp_euw_status_settings',
+	'woocommerce_ayudawp_euw_admin_request_settings',
 	'ayudawp_euw_accept_unmatched',
 	'ayudawp_euw_exclusions_in_orders',
 	'ayudawp_euw_deadline_basis',
@@ -91,9 +96,46 @@ delete_transient( 'ayudawp_euw_shop_sells_goods' );
 // The order-note clean-up: its step, its hourly watcher, and the retry that 2.4.4
 // and 2.4.5 scheduled after a failed pass. Without the plugin nothing would run
 // them, and the watcher, being recurring, would stay in the cron option for good.
-wp_unschedule_hook( 'ayudawp_euw_clean_order_notes' );
-wp_unschedule_hook( 'ayudawp_euw_watch_order_notes' );
-wp_unschedule_hook( 'ayudawp_euw_retry_order_notes' );
+// The cron option belongs to each site, and uninstall.php runs once, on one site
+// of the network, so every site is visited, in batches.
+$ayudawp_euw_cron_hooks = array(
+	'ayudawp_euw_clean_order_notes',
+	'ayudawp_euw_watch_order_notes',
+	'ayudawp_euw_retry_order_notes',
+);
+
+if ( is_multisite() ) {
+
+	$ayudawp_euw_offset = 0;
+
+	do {
+		$ayudawp_euw_sites = get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 100,
+				'offset' => $ayudawp_euw_offset,
+			)
+		);
+
+		foreach ( $ayudawp_euw_sites as $ayudawp_euw_site_id ) {
+			switch_to_blog( $ayudawp_euw_site_id );
+
+			foreach ( $ayudawp_euw_cron_hooks as $ayudawp_euw_hook ) {
+				wp_unschedule_hook( $ayudawp_euw_hook );
+			}
+
+			restore_current_blog();
+		}
+
+		$ayudawp_euw_offset += 100;
+	} while ( count( $ayudawp_euw_sites ) === 100 );
+
+} else {
+
+	foreach ( $ayudawp_euw_cron_hooks as $ayudawp_euw_hook ) {
+		wp_unschedule_hook( $ayudawp_euw_hook );
+	}
+}
 
 // Remove the custom capabilities the plugin granted to roles: they live in the
 // wp_user_roles option, so they would otherwise outlive the plugin. On a
