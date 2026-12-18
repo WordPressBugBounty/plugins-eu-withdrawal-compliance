@@ -28,6 +28,7 @@ function ayudawp_euw_collect_form_data() {
 		'details'  => isset( $_POST['ayudawp_euw_details'] ) ? sanitize_textarea_field( wp_unslash( $_POST['ayudawp_euw_details'] ) ) : '',
 		'privacy'  => isset( $_POST['ayudawp_euw_privacy'] ) ? '1' : '',
 		'consumer' => isset( $_POST['ayudawp_euw_consumer'] ) ? '1' : '',
+		'contests' => isset( $_POST['ayudawp_euw_contests'] ) ? absint( wp_unslash( $_POST['ayudawp_euw_contests'] ) ) : 0,
 	);
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
 
@@ -99,6 +100,12 @@ function ayudawp_euw_validate_submission( $data ) {
 		if ( empty( $data[ $required ] ) ) {
 			$missing[] = $required;
 		}
+	}
+
+	// Withdrawing from some products only says nothing until it says which. The
+	// shop had to write back to ask, and the request waited meanwhile.
+	if ( 'partial' === $data['scope'] && '' === trim( (string) $data['details'] ) ) {
+		$missing[] = 'details';
 	}
 
 	// When the B2B self-declaration is enabled globally it is required just like
@@ -415,6 +422,17 @@ function ayudawp_euw_handle_confirm() {
 	if ( $wc_validation['order_id'] ) {
 		update_post_meta( $post_id, '_ayudawp_euw_wc_order_id', $wc_validation['order_id'] );
 
+		// The rejected request this one contests, checked again against the
+		// account and the order: the ID came back from the browser. Only an ID is
+		// stored, and the detail screen builds the link to it.
+		if ( ! empty( $data['contests'] ) ) {
+			$contested = ayudawp_euw_get_contestable_request( $data['contests'], $wc_validation['order_id'] );
+
+			if ( ! empty( $contested ) ) {
+				update_post_meta( $post_id, '_ayudawp_euw_contests', $contested['id'] );
+			}
+		}
+
 		ayudawp_euw_in_shop_locale(
 			static function () use ( $wc_validation, $post_id, $data ) {
 				ayudawp_euw_add_wc_order_note( $wc_validation['order_id'], $post_id, $data['scope'], $data['details'] );
@@ -430,13 +448,35 @@ function ayudawp_euw_handle_confirm() {
 		}
 
 		// Approximate deadline (from order/completion date) for the advisory
-		// flag in the admin email. The real period runs from delivery, which
-		// we cannot detect, so this only warns; it never blocks the request.
+		// flag in the admin email and the "Check deadline" mark. The real period
+		// runs from delivery, which we cannot detect, so this only warns; it
+		// never blocks the request. Kept on the request as it stood on the day
+		// it was sent: a later change of the settings or of the order does not
+		// move it.
 		if ( function_exists( 'wc_get_order' ) ) {
 			$deadline_order = wc_get_order( $wc_validation['order_id'] );
 
 			if ( $deadline_order ) {
-				$deadline_ts = ayudawp_euw_get_order_deadline_timestamp( $deadline_order );
+				$deadline_info = ayudawp_euw_get_order_deadline_info( $deadline_order );
+				$deadline_ts   = $deadline_info['deadline'];
+
+				if ( $deadline_ts && time() > $deadline_ts ) {
+					update_post_meta( $post_id, '_ayudawp_euw_late', $deadline_info );
+				}
+
+				// A company in the billing address of the order, for the shop's
+				// eyes only: it does not prove the buyer is a business, so it
+				// never blocks the request and the customer never sees it. Only
+				// for a request matched to its order (an unverified one has no
+				// proof that the order is the sender's). Typed by the customer at
+				// checkout: printed as text wherever it goes.
+				$company = method_exists( $deadline_order, 'get_billing_company' )
+					? trim( sanitize_text_field( (string) $deadline_order->get_billing_company() ) )
+					: '';
+
+				if ( '' !== $company ) {
+					update_post_meta( $post_id, '_ayudawp_euw_billing_company', wp_slash( $company ) );
+				}
 			}
 		}
 	}
@@ -658,6 +698,7 @@ function ayudawp_euw_redirect_with_error( $code, $data = array(), $invalid = arr
 			'date'     => isset( $data['date'] ) ? $data['date'] : '',
 			'scope'    => isset( $data['scope'] ) ? $data['scope'] : '',
 			'details'  => isset( $data['details'] ) ? $data['details'] : '',
+			'contests' => isset( $data['contests'] ) ? absint( $data['contests'] ) : 0,
 			'_invalid' => array_map( 'sanitize_key', (array) $invalid ),
 		);
 
@@ -727,27 +768,62 @@ function ayudawp_euw_compute_receipt_hash( $post_id, $name, $email, $order, $sco
 }
 
 /**
- * Format a stored GMT timestamp for display in the site's timezone.
+ * Format a stored GMT timestamp for display in the site's time zone.
  *
- * Used for the acknowledgement email, the admin detail metabox and the CSV
- * export so submission and resolution times read consistently.
+ * Uses the date and time formats of Settings > General plus the zone
+ * abbreviation, so the acknowledgement email and the admin screens read the
+ * way the rest of the site does. The CSV export keeps the raw UTC values on
+ * purpose: it is meant for other tools.
  *
- * @param string $gmt GMT datetime in MySQL format (Y-m-d H:i:s), or empty.
- * @return string Localised datetime with timezone abbreviation, or empty string.
+ * @param string $gmt GMT datetime in MySQL format (Y-m-d H:i:s), or an ISO 8601
+ *                    string with its own offset (the checkout consents store
+ *                    gmdate( 'c' )). Empty for nothing.
+ * @return string Localised datetime with time zone abbreviation, or empty string.
  */
 function ayudawp_euw_format_datetime( $gmt ) {
 
-	if ( empty( $gmt ) ) {
+	$gmt = trim( (string) $gmt );
+
+	if ( '' === $gmt ) {
 		return '';
 	}
 
-	$timestamp = strtotime( $gmt . ' UTC' );
+	// A value that carries its own offset must not get a second one appended.
+	$timestamp = preg_match( '/(Z|[+-]\d{2}:?\d{2})$/i', $gmt ) ? strtotime( $gmt ) : strtotime( $gmt . ' UTC' );
 
 	if ( ! $timestamp ) {
 		return '';
 	}
 
-	return wp_date( 'Y-m-d H:i T', $timestamp );
+	$format = trim( get_option( 'date_format', 'F j, Y' ) . ' ' . get_option( 'time_format', 'g:i a' ) ) . ' T';
+
+	return wp_date( $format, $timestamp );
+}
+
+/**
+ * Format the order date a customer typed (Y-m-d) with the site's date format.
+ *
+ * The field is a date input, so a well-formed value is Y-m-d; anything else is
+ * returned as it came, because it is the customer's own words.
+ *
+ * @param string $date Order date as typed.
+ * @return string Date for display, not escaped.
+ */
+function ayudawp_euw_format_order_date( $date ) {
+
+	$date = trim( (string) $date );
+
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
+		return $date;
+	}
+
+	$parsed = date_create_immutable_from_format( '!Y-m-d', $date, wp_timezone() );
+
+	if ( ! $parsed ) {
+		return $date;
+	}
+
+	return wp_date( get_option( 'date_format', 'F j, Y' ), $parsed->getTimestamp() );
 }
 
 /**

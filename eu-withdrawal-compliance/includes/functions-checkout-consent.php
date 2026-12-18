@@ -61,6 +61,33 @@ function ayudawp_euw_consent_b_default_text() {
 }
 
 /**
+ * Default note under the Type B checkbox when it is optional.
+ *
+ * @return string
+ */
+function ayudawp_euw_consent_b_note_default_text() {
+	return __( 'If you do not tick it, the service will start once the 14-day withdrawal period has ended.', 'eu-withdrawal-compliance' );
+}
+
+/**
+ * The note under the Type B checkbox, or an empty string when it is off.
+ *
+ * Only for an optional checkbox: a mandatory one leaves no choice to explain.
+ *
+ * @return string Plain text, not escaped.
+ */
+function ayudawp_euw_consent_b_note() {
+
+	if ( 'yes' !== get_option( 'ayudawp_euw_consent_b_note_enabled', 'no' ) || ayudawp_euw_consent_is_required( 'b' ) ) {
+		return '';
+	}
+
+	$stored = trim( (string) get_option( 'ayudawp_euw_consent_b_note_text', '' ) );
+
+	return '' !== $stored ? $stored : ayudawp_euw_consent_b_note_default_text();
+}
+
+/**
  * Whether a product (by ID) requires a given checkout consent type.
  *
  * Both consents are now derived from the canonical withdrawal status set
@@ -117,6 +144,68 @@ function ayudawp_euw_cart_requires_consent( $type ) {
 	}
 
 	return false;
+}
+
+/**
+ * Names of the products in the cart that a consent type covers.
+ *
+ * Shown under each checkbox and kept on the order with the consent, so the
+ * customer and the shop can tell which purchase each one was about. A product
+ * that is in the cart twice (two variations) is named once.
+ *
+ * @param string $type Consent type: 'a' or 'b'.
+ * @return array<int, string> Product names, plain text.
+ */
+function ayudawp_euw_cart_consent_product_names( $type ) {
+
+	if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
+		return array();
+	}
+
+	$names = array();
+
+	foreach ( WC()->cart->get_cart() as $cart_item ) {
+
+		$product_id   = isset( $cart_item['product_id'] ) ? (int) $cart_item['product_id'] : 0;
+		$variation_id = isset( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : 0;
+
+		if ( ! ayudawp_euw_product_requires_consent( $product_id, $type ) && ! ( $variation_id && ayudawp_euw_product_requires_consent( $variation_id, $type ) ) ) {
+			continue;
+		}
+
+		$product = isset( $cart_item['data'] ) && is_object( $cart_item['data'] ) && method_exists( $cart_item['data'], 'get_name' )
+			? $cart_item['data']
+			: ( function_exists( 'wc_get_product' ) ? wc_get_product( $variation_id ? $variation_id : $product_id ) : null );
+
+		$name = $product ? trim( wp_strip_all_tags( (string) $product->get_name() ) ) : '';
+
+		if ( '' !== $name ) {
+			$names[ $name ] = $name;
+		}
+	}
+
+	return array_values( $names );
+}
+
+/**
+ * "Applies to: A, B and C", in the language of the screen.
+ *
+ * @param array<int, string> $names Product names.
+ * @return string Plain text, not escaped. Empty without names.
+ */
+function ayudawp_euw_consent_products_line( $names ) {
+
+	$names = array_values( array_filter( array_map( 'strval', (array) $names ) ) );
+
+	if ( empty( $names ) ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: %s: list of product names. */
+		__( 'Applies to: %s', 'eu-withdrawal-compliance' ),
+		wp_sprintf( '%l', $names )
+	);
 }
 
 /**
@@ -343,6 +432,22 @@ function ayudawp_euw_checkout_render_consent_fields() {
 					<?php endif; ?>
 				</span>
 			</label>
+			<?php
+			// Product names are written by whoever manages the shop, and this
+			// panel is printed by a shortcode or a block: text, with inert brackets.
+			$products_line = ayudawp_euw_consent_products_line( ayudawp_euw_cart_consent_product_names( $type ) );
+
+			if ( '' !== $products_line ) :
+				?>
+				<span class="ayudawp-euw-checkout-consent__products"><?php echo esc_html( ayudawp_euw_inert_brackets( $products_line ) ); ?></span>
+			<?php endif; ?>
+			<?php
+			$note = ( 'b' === $type ) ? ayudawp_euw_consent_b_note() : '';
+
+			if ( '' !== $note ) :
+				?>
+				<span class="ayudawp-euw-checkout-consent__note"><?php echo esc_html( ayudawp_euw_inert_brackets( $note ) ); ?></span>
+			<?php endif; ?>
 		</p>
 		<?php
 	}
@@ -476,6 +581,7 @@ function ayudawp_euw_checkout_save_consents( $order, $data ) { // phpcs:ignore G
 
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_accepted', $accepted );
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_text', ayudawp_euw_get_consent_text( $type ) );
+		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_products', ayudawp_euw_cart_consent_product_names( $type ) );
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_timestamp', $timestamp );
 		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ip', $ip );
 

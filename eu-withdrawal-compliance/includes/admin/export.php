@@ -23,10 +23,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 function ayudawp_euw_status_label( $status ) {
 
 	$labels = array(
-		'pending'   => __( 'Pending', 'eu-withdrawal-compliance' ),
-		'accepted'  => __( 'Accepted', 'eu-withdrawal-compliance' ),
-		'rejected'  => __( 'Rejected', 'eu-withdrawal-compliance' ),
-		'completed' => __( 'Completed', 'eu-withdrawal-compliance' ),
+		'pending'   => _x( 'Pending', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'accepted'  => _x( 'Accepted', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'rejected'  => _x( 'Rejected', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'completed' => _x( 'Completed', 'withdrawal request status', 'eu-withdrawal-compliance' ),
 	);
 
 	return isset( $labels[ $status ] ) ? $labels[ $status ] : $status;
@@ -59,10 +59,10 @@ function ayudawp_euw_render_export_page() {
 
 	$statuses = array(
 		''          => __( 'All statuses', 'eu-withdrawal-compliance' ),
-		'pending'   => __( 'Pending', 'eu-withdrawal-compliance' ),
-		'accepted'  => __( 'Accepted', 'eu-withdrawal-compliance' ),
-		'rejected'  => __( 'Rejected', 'eu-withdrawal-compliance' ),
-		'completed' => __( 'Completed', 'eu-withdrawal-compliance' ),
+		'pending'   => _x( 'Pending', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'accepted'  => _x( 'Accepted', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'rejected'  => _x( 'Rejected', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'completed' => _x( 'Completed', 'withdrawal request status', 'eu-withdrawal-compliance' ),
 	);
 
 	?>

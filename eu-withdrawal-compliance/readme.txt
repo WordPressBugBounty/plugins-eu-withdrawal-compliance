@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.0
+Stable tag: 2.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -340,6 +340,33 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 
 == Changelog ==
 
+= 2.5.1 =
+Fixes from a full test report. Digital content stays excluded only when the order saved the digital content consent and its supply started. Adding a request to an account now asks for confirmation. A request for part of an order must say which products.
+
+* Improved: A request for part of an order now has to say which products it covers: the details field is required when the customer chooses specific products only.
+* Improved: The "Withdraw from order" button of an order opens the form directly, with the cursor in the first field to fill in. "Contest the rejection" does the same and the form says which request is contested and when it was rejected, asks why the customer disagrees, and the request screen links the shop to the rejected request. If a newer request for that order is already waiting, the button takes the customer to it instead.
+* Improved: After a partial withdrawal is accepted or processed, My account offers to withdraw from the other products of that order.
+* Improved: My account shows one line per status ("Accepted on", "Not accepted on", "Processed on") and keeps the paragraphs of the last note from the shop.
+* Improved: The request screen shows the last reply sent to the customer, and before accepting an unverified request it explains what happens and where the decision will be emailed.
+* Improved: Requests sent after the approximate withdrawal period get a "Check deadline" mark in the list and on the request screen, with the date the period ended and the date it was counted from. The mark is saved when the request is sent and never blocks it.
+* Improved: Requests whose order has a company in the billing address get a "Company in billing" mark in the list, on the request screen and in the email to the shop. It is for the shop only: the customer never sees it and it never blocks the request.
+* Improved: The checkout says which products each consent applies to, and the order keeps that list. It is shown in the consent confirmation of the emails and My account, and on the request screen.
+* Improved: New "Withdrawal consent" box on the WooCommerce order screen, under the items, with the checkout consents of that order: what they cover, whether they were given, when, and the exact text shown to the customer.
+* Improved: Optional note under the service consent when it is not mandatory, to tell the customer what happens if they do not tick it. It is off by default and its text can be edited. The setting that makes that consent mandatory now explains its legal risk.
+* Improved: The product editor warns when a product classified as digital content is not marked as Virtual, because content supplied on a tangible medium keeps the right of withdrawal. It only warns and changes nothing.
+* Improved: Opening the link that adds a request sent without logging in to an account no longer adds it. A screen shows the request and the account it would go to, warns when the request was sent from another email address, and only its button adds it.
+* Improved: Every settings field with a default text has a "Restore default text" button, which empties the field so the default text is used again in the language of each reader.
+* Improved: The PDF of the legal guarantee notice is attached to order emails with a translatable file name.
+* Improved: Dates follow the date format, the time format and the time zone of the site.
+* Improved: The status labels and the consent state have a translation context, so each can be translated on its own. The consent state "Declined" is now "Not given".
+* Fix: Marking a request as completed told the customer that a refund had been issued, and changing the status never refunds anything. The status is now "Processed" for the customer, the default texts of the accepted and completed emails no longer say a refund was made, and the settings say that refunds are made from the order in WooCommerce.
+* Fix: The digital content exception (Art. 16(m) of Directive 2011/83/EU) now applies to an order line only when the order saved the digital content consent and the supply has started: for a downloadable product, once a file of that line was downloaded. Until now the product classification was enough, so orders without that consent (the block checkout, orders created by hand or by another application, orders placed before the consents existed) or with files never downloaded lost the withdrawal button and notices for those products. Those lines now count as regular products. Content without downloads (courses, memberships) still counts as started when the order has the consent, and the `ayudawp_euw_digital_delivery_started` filter can decide otherwise.
+* Fix: A comment saved without changing the status was lost without a word. It is now kept in the field, and the screen says that it was not sent or saved.
+* Fix: The notice of an unverified request showed the internal ID of the matching order instead of its order number.
+* Fix: My account linked the order of a request even when the order belonged to another customer, which led to an error page. It now links only the orders the customer can open.
+* Fix: After a validation error, the form forgot which rejected request the customer was contesting.
+* Fix: Two requests for the same order sent within the same second could be listed in the wrong order in My account.
+
 = 2.5.0 =
 Order emails and My account now confirm the checkout consents the customer accepted, with date and time, as EU law requires. With WooCommerce, the plugin emails use your shop email design. Review your consent text for services if you customised it.
 
@@ -359,8 +386,8 @@ For older changelog entries, please check the [changelog.txt](https://plugins.sv
 
 == Upgrade Notice ==
 
-= 2.5.0 =
-Order emails and My account now confirm the checkout consents the customer accepted, with date and time, as EU law requires. With WooCommerce, the plugin emails use your shop email design. Review your consent text for services if you customised it.
+= 2.5.1 =
+Fixes from a full test report. Digital content stays excluded only when the order saved the digital content consent and its supply started. Adding a request to an account now asks for confirmation. A request for part of an order must say which products.
 
 == Support ==
 

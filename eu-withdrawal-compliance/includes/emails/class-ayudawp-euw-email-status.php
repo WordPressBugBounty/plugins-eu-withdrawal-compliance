@@ -49,7 +49,7 @@ class AyudaWP_EUW_Email_Status extends AyudaWP_EUW_Email_Base {
 				return sprintf( __( '[%s] Your withdrawal request has been rejected', 'eu-withdrawal-compliance' ), '{site_title}' );
 			case 'completed':
 				/* translators: %s: site name. */
-				return sprintf( __( '[%s] Your withdrawal has been completed', 'eu-withdrawal-compliance' ), '{site_title}' );
+				return sprintf( __( '[%s] Your withdrawal request has been processed', 'eu-withdrawal-compliance' ), '{site_title}' );
 			default:
 				/* translators: %s: site name. */
 				return sprintf( __( '[%s] Your withdrawal request has been accepted', 'eu-withdrawal-compliance' ), '{site_title}' );
@@ -67,7 +67,7 @@ class AyudaWP_EUW_Email_Status extends AyudaWP_EUW_Email_Base {
 			case 'rejected':
 				return __( 'Your withdrawal request has been rejected', 'eu-withdrawal-compliance' );
 			case 'completed':
-				return __( 'Your withdrawal has been completed', 'eu-withdrawal-compliance' );
+				return __( 'Your withdrawal request has been processed', 'eu-withdrawal-compliance' );
 			default:
 				return __( 'Your withdrawal request has been accepted', 'eu-withdrawal-compliance' );
 		}

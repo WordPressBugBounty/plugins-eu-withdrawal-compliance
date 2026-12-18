@@ -541,3 +541,92 @@ a.ayudawp-euw-status:hover {
 .ayudawp-euw-notice-info p {
 	color: #1d4ed8;
 }
+
+/* Status box of a request: the last reply sent, read-only, and the warnings
+   that follow the status chosen (assets/js/request-status.js). */
+.ayudawp-euw-last-reply {
+	margin-bottom: 12px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid #dcdcde;
+}
+
+.ayudawp-euw-last-reply-date {
+	color: #50575e;
+	font-size: 12px;
+}
+
+.ayudawp-euw-last-reply-text {
+	padding: 4px 8px;
+	background: #f6f7f7;
+	border-left: 3px solid #c3c4c7;
+}
+
+.ayudawp-euw-last-reply-text p {
+	margin: 4px 0;
+}
+
+.ayudawp-euw-unverified-accept p,
+p.ayudawp-euw-same-status-warning {
+	margin: 4px 0;
+}
+
+.ayudawp-euw-unverified-accept[hidden],
+.ayudawp-euw-same-status-warning[hidden] {
+	display: none;
+}
+
+/* Marks of a request (company in billing, check deadline): a border and no
+   fill, so they do not read as a status. */
+.ayudawp-euw-mark {
+	display: inline-block;
+	padding: 0.05rem 0.5rem;
+	border: 1px solid currentColor;
+	border-radius: 3px;
+	background: transparent;
+	color: #50575e;
+	font-size: 0.8rem;
+	line-height: 1.5;
+}
+
+.ayudawp-euw-mark-late {
+	color: #8a6d00;
+}
+
+.ayudawp-euw-marks {
+	display: block;
+	margin-top: 4px;
+}
+
+.ayudawp-euw-marks .ayudawp-euw-mark {
+	margin: 0 4px 4px 0;
+}
+
+.ayudawp-euw-company {
+	color: #50575e;
+}
+
+.ayudawp-euw-mark-box {
+	margin: 16px 0 0;
+	padding: 4px 12px;
+	border-left: 4px solid #dcdcde;
+}
+
+.ayudawp-euw-mark-box p {
+	margin: 0.5em 0;
+}
+
+/* Back to the default text, under each field that has one. */
+.ayudawp-euw-restore-default-row {
+	display: block;
+	margin-top: 4px;
+}
+
+.ayudawp-euw-restore-default[hidden] {
+	display: none;
+}
+
+.ayudawp-euw-restore-default-notice:not(:empty) {
+	display: block;
+	color: #50575e;
+	font-style: italic;
+}

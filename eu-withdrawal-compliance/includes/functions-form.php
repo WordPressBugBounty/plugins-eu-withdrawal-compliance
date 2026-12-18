@@ -274,9 +274,13 @@ function ayudawp_euw_print_field_error( $field, $errors, $error_code ) {
 	if ( 'email' === $error_code ) {
 		$message = ( 'email' === $field ) ? __( 'Enter a valid email address.', 'eu-withdrawal-compliance' ) : '';
 	} elseif ( 'fields' === $error_code ) {
-		$message = in_array( $field, array( 'privacy', 'consumer' ), true )
-			? __( 'Please tick this box to continue.', 'eu-withdrawal-compliance' )
-			: __( 'This field is required.', 'eu-withdrawal-compliance' );
+		if ( in_array( $field, array( 'privacy', 'consumer' ), true ) ) {
+			$message = __( 'Please tick this box to continue.', 'eu-withdrawal-compliance' );
+		} elseif ( 'details' === $field ) {
+			$message = __( 'List the products you are withdrawing from.', 'eu-withdrawal-compliance' );
+		} else {
+			$message = __( 'This field is required.', 'eu-withdrawal-compliance' );
+		}
 	} else {
 		// order / status / expired: the notice above the form already explains it.
 		$message = '';
@@ -396,6 +400,7 @@ function ayudawp_euw_render_form( $atts = array() ) {
 			'details'        => '',
 			'lock'           => false,
 			'consumer_check' => '',
+			'contest'        => 0,
 		)
 	);
 
@@ -412,6 +417,10 @@ function ayudawp_euw_render_form( $atts = array() ) {
 	);
 
 	$lock = ! empty( $atts['lock'] );
+
+	// The rejected request this one contests, when the customer came from
+	// "Contest the rejection". Checked again here and when it is registered.
+	$contest = absint( $atts['contest'] );
 
 	// Show success/error message if the form was just submitted. Both flags
 	// only render after a redirect from functions-handler.php that adds an
@@ -527,6 +536,8 @@ function ayudawp_euw_render_form( $atts = array() ) {
 				}
 			}
 
+			$contest = isset( $editing['contests'] ) ? absint( $editing['contests'] ) : 0;
+
 			$lock = false;
 
 			// The link back from the confirmation screen carries no fragment
@@ -560,6 +571,8 @@ function ayudawp_euw_render_form( $atts = array() ) {
 				}
 			}
 
+			$contest = isset( $recovered['contests'] ) ? absint( $recovered['contests'] ) : 0;
+
 			if ( isset( $recovered['_invalid'] ) && is_array( $recovered['_invalid'] ) ) {
 				$errors = $recovered['_invalid'];
 			}
@@ -568,8 +581,22 @@ function ayudawp_euw_render_form( $atts = array() ) {
 		}
 	}
 
+	$contested = $contest ? ayudawp_euw_get_contestable_request( $contest ) : array();
+
+	// Where the cursor lands. After "Edit data", on the first field. From the
+	// order button or from "Contest the rejection" the order fields come filled
+	// in and read-only, so on the first thing left to decide: the scope, or the
+	// text when the scope is already chosen.
+	$focus_field = '';
+
+	if ( $autofocus && ! $lock ) {
+		$focus_field = 'name';
+	} elseif ( $lock ) {
+		$focus_field = ( ! empty( $contested ) || 'partial' === $prefill['scope'] ) ? 'details' : 'scope';
+	}
+
 	$lock_attr  = $lock ? 'readonly' : '';
-	$focus_attr = ( $autofocus && ! $lock ) ? 'autofocus' : '';
+	$focus_attr = ( 'name' === $focus_field ) ? 'autofocus' : '';
 	?>
 	<div class="ayudawp-euw-wrapper" id="ayudawp-euw-form">
 
@@ -583,6 +610,22 @@ function ayudawp_euw_render_form( $atts = array() ) {
 			?>
 			<div class="ayudawp-euw-notice ayudawp-euw-notice--<?php echo esc_attr( $is_done ? 'warning' : 'error' ); ?>" role="<?php echo esc_attr( $is_done ? 'status' : 'alert' ); ?>">
 				<p><?php echo esc_html( ayudawp_euw_get_error_message( $error ) ); ?></p>
+			</div>
+		<?php endif; ?>
+
+		<?php if ( ! empty( $contested ) ) : ?>
+			<div class="ayudawp-euw-notice ayudawp-euw-notice--info ayudawp-euw-contesting">
+				<p>
+					<?php
+					printf(
+						/* translators: 1: order number, 2: date the request was sent, 3: date it was rejected. */
+						esc_html__( 'You are contesting your request for order #%1$s, sent on %2$s and rejected on %3$s.', 'eu-withdrawal-compliance' ),
+						esc_html( ayudawp_euw_inert_brackets( $contested['order'] ) ),
+						esc_html( $contested['sent'] ),
+						esc_html( $contested['rejected'] )
+					);
+					?>
+				</p>
 			</div>
 		<?php endif; ?>
 
@@ -629,6 +672,12 @@ function ayudawp_euw_render_form( $atts = array() ) {
 			<?php
 			ayudawp_euw_front_nonce_field( 'ayudawp_euw_review_action', 'ayudawp_euw_nonce' );
 
+			if ( ! empty( $contested ) ) :
+				?>
+				<input type="hidden" name="ayudawp_euw_contests" value="<?php echo esc_attr( (string) $contest ); ?>">
+				<?php
+			endif;
+
 			// Honeypot field for basic spam protection.
 			?>
 			<div class="ayudawp-euw-hp" aria-hidden="true">
@@ -663,16 +712,25 @@ function ayudawp_euw_render_form( $atts = array() ) {
 
 			<div class="ayudawp-euw-field">
 				<label for="ayudawp_euw_scope"><?php esc_html_e( 'Scope of the withdrawal', 'eu-withdrawal-compliance' ); ?> <span class="ayudawp-euw-required">*</span></label>
-				<select id="ayudawp_euw_scope" name="ayudawp_euw_scope" required>
+				<select id="ayudawp_euw_scope" name="ayudawp_euw_scope" required <?php echo ( 'scope' === $focus_field ) ? 'autofocus' : ''; ?>>
 					<option value="full" <?php selected( $prefill['scope'], 'full' ); ?>><?php esc_html_e( 'Full order', 'eu-withdrawal-compliance' ); ?></option>
 					<option value="partial" <?php selected( $prefill['scope'], 'partial' ); ?>><?php esc_html_e( 'Specific products only', 'eu-withdrawal-compliance' ); ?></option>
 				</select>
 			</div>
 
-			<div class="ayudawp-euw-field">
-				<label for="ayudawp_euw_details"><?php esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' ); ?></label>
-				<textarea id="ayudawp_euw_details" name="ayudawp_euw_details" rows="5" aria-describedby="ayudawp_euw_details_help"><?php echo esc_html( ayudawp_euw_textarea_text( $prefill['details'] ) ); ?></textarea>
-				<small class="ayudawp-euw-help" id="ayudawp_euw_details_help"><?php esc_html_e( 'If you have selected partial withdrawal, list the products affected here.', 'eu-withdrawal-compliance' ); ?></small>
+			<div class="ayudawp-euw-field<?php echo esc_attr( ayudawp_euw_field_error_class( 'details', $errors ) ); ?>">
+				<label for="ayudawp_euw_details">
+					<?php
+					if ( ! empty( $contested ) ) {
+						esc_html_e( 'Why do you disagree?', 'eu-withdrawal-compliance' );
+					} else {
+						esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' );
+					}
+					?>
+				</label>
+				<textarea id="ayudawp_euw_details" name="ayudawp_euw_details" rows="5" aria-describedby="ayudawp_euw_details_help" aria-invalid="<?php echo esc_attr( ayudawp_euw_field_aria_invalid( 'details', $errors ) ); ?>" <?php echo ( 'details' === $focus_field ) ? 'autofocus' : ''; ?>><?php echo esc_html( ayudawp_euw_textarea_text( $prefill['details'] ) ); ?></textarea>
+				<small class="ayudawp-euw-help" id="ayudawp_euw_details_help"><?php esc_html_e( 'Required if you withdraw from specific products only: list them here.', 'eu-withdrawal-compliance' ); ?></small>
+				<?php ayudawp_euw_print_field_error( 'details', $errors, $error ); ?>
 			</div>
 
 			<?php
@@ -829,6 +887,8 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 		}
 	}
 
+	$contested = ! empty( $data['contests'] ) ? ayudawp_euw_get_contestable_request( $data['contests'] ) : array();
+
 	?>
 	<div class="ayudawp-euw-wrapper" id="ayudawp-euw-form">
 
@@ -852,6 +912,22 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 			</div>
 		<?php endif; ?>
 
+		<?php if ( ! empty( $contested ) ) : ?>
+			<div class="ayudawp-euw-notice ayudawp-euw-notice--info ayudawp-euw-contesting">
+				<p>
+					<?php
+					printf(
+						/* translators: 1: order number, 2: date the request was sent, 3: date it was rejected. */
+						esc_html__( 'You are contesting your request for order #%1$s, sent on %2$s and rejected on %3$s.', 'eu-withdrawal-compliance' ),
+						esc_html( ayudawp_euw_inert_brackets( $contested['order'] ) ),
+						esc_html( $contested['sent'] ),
+						esc_html( $contested['rejected'] )
+					);
+					?>
+				</p>
+			</div>
+		<?php endif; ?>
+
 		<table class="ayudawp-euw-summary">
 			<tbody>
 				<tr>
@@ -865,7 +941,7 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 				<?php if ( ! empty( $data['date'] ) ) : ?>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Order date', 'eu-withdrawal-compliance' ); ?></th>
-						<td><?php echo esc_html( ayudawp_euw_inert_brackets( $data['date'] ) ); ?></td>
+						<td><?php echo esc_html( ayudawp_euw_inert_brackets( ayudawp_euw_format_order_date( $data['date'] ) ) ); ?></td>
 					</tr>
 				<?php endif; ?>
 				<tr>
@@ -874,7 +950,15 @@ function ayudawp_euw_render_confirmation( $token, $data ) {
 				</tr>
 				<?php if ( ! empty( $data['details'] ) ) : ?>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' ); ?></th>
+						<th scope="row">
+							<?php
+							if ( ! empty( $contested ) ) {
+								esc_html_e( 'Why do you disagree?', 'eu-withdrawal-compliance' );
+							} else {
+								esc_html_e( 'Affected products / additional information', 'eu-withdrawal-compliance' );
+							}
+							?>
+						</th>
 						<td><?php echo wp_kses( nl2br( esc_html( ayudawp_euw_inert_brackets( $data['details'] ) ) ), array( 'br' => array() ) ); ?></td>
 					</tr>
 				<?php endif; ?>

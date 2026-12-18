@@ -64,15 +64,72 @@ function ayudawp_euw_get_accepted_consents( $order ) {
 		$stamp = $order->get_meta( '_ayudawp_euw_consent_' . $type . '_timestamp', true );
 		$time  = is_string( $stamp ) ? strtotime( $stamp ) : false;
 
+		// Kept since 2.5.1; older orders have no list and show none.
+		$products = $order->get_meta( '_ayudawp_euw_consent_' . $type . '_products', true );
+
 		$consents[] = array(
-			'type'  => $type,
-			'label' => $label,
-			'text'  => $text,
-			'time'  => ( false === $time ) ? 0 : (int) $time,
+			'type'     => $type,
+			'label'    => $label,
+			'text'     => $text,
+			'time'     => ( false === $time ) ? 0 : (int) $time,
+			'products' => is_array( $products ) ? array_values( array_filter( array_map( 'strval', $products ) ) ) : array(),
 		);
 	}
 
 	return $consents;
+}
+
+/**
+ * Every checkout consent recorded on an order, given or not.
+ *
+ * For the shop's screens: the order and the withdrawal request show what was
+ * asked, what the customer answered and when. A consent never asked leaves no
+ * meta and is left out.
+ *
+ * @param WC_Order|mixed $order Order.
+ * @return array<int, array> Each with type, label, given (bool), text, timestamp
+ *                           (as stored), products, ip, forwarded and ua.
+ */
+function ayudawp_euw_get_order_consent_records( $order ) {
+
+	if ( ! is_object( $order ) || ! method_exists( $order, 'get_meta' ) ) {
+		return array();
+	}
+
+	$labels = array(
+		'a' => __( 'Digital content', 'eu-withdrawal-compliance' ),
+		'b' => __( 'Service started within the withdrawal period', 'eu-withdrawal-compliance' ),
+	);
+
+	$records = array();
+
+	foreach ( $labels as $type => $label ) {
+
+		$prefix   = '_ayudawp_euw_consent_' . $type . '_';
+		$accepted = (string) $order->get_meta( $prefix . 'accepted', true );
+		$text     = (string) $order->get_meta( $prefix . 'text', true );
+		$stamp    = (string) $order->get_meta( $prefix . 'timestamp', true );
+
+		if ( '' === $accepted && '' === $text && '' === $stamp ) {
+			continue;
+		}
+
+		$products = $order->get_meta( $prefix . 'products', true );
+
+		$records[] = array(
+			'type'      => $type,
+			'label'     => $label,
+			'given'     => ( 'yes' === $accepted ),
+			'text'      => $text,
+			'timestamp' => $stamp,
+			'products'  => is_array( $products ) ? array_values( array_filter( array_map( 'strval', $products ) ) ) : array(),
+			'ip'        => (string) $order->get_meta( $prefix . 'ip', true ),
+			'forwarded' => (string) $order->get_meta( $prefix . 'ip_forwarded', true ),
+			'ua'        => (string) $order->get_meta( $prefix . 'ua', true ),
+		);
+	}
+
+	return $records;
 }
 
 /**
@@ -185,6 +242,13 @@ function ayudawp_euw_email_consent_confirmation( $order, $sent_to_admin, $plain_
 
 		foreach ( $consents as $consent ) {
 			echo "\n" . wp_kses( $consent['label'], array() ) . "\n";
+
+			$products_line = ayudawp_euw_consent_products_line( $consent['products'] );
+
+			if ( '' !== $products_line ) {
+				echo wp_kses( $products_line, array() ) . "\n";
+			}
+
 			echo wp_kses( ayudawp_euw_consent_quote( $consent['text'] ), array() ) . "\n";
 
 			$time_line = ayudawp_euw_consent_time_line( $consent['time'] );
@@ -203,6 +267,10 @@ function ayudawp_euw_email_consent_confirmation( $order, $sent_to_admin, $plain_
 		<p><?php esc_html_e( 'Please keep this email. It confirms what you agreed to when you placed this order.', 'eu-withdrawal-compliance' ); ?></p>
 		<?php foreach ( $consents as $consent ) : ?>
 			<p style="margin-bottom: 4px;"><strong><?php echo esc_html( $consent['label'] ); ?></strong></p>
+			<?php $products_line = ayudawp_euw_consent_products_line( $consent['products'] ); ?>
+			<?php if ( '' !== $products_line ) : ?>
+				<p style="margin-bottom: 4px;"><?php echo esc_html( $products_line ); ?></p>
+			<?php endif; ?>
 			<p style="margin-bottom: 6px; font-style: italic;"><?php echo wp_kses( ayudawp_euw_consent_quote( $consent['text'] ), ayudawp_euw_consent_allowed_html() ); ?></p>
 			<?php $time_line = ayudawp_euw_consent_time_line( $consent['time'] ); ?>
 			<?php if ( '' !== $time_line ) : ?>
@@ -248,6 +316,10 @@ function ayudawp_euw_account_consent_confirmation( $order ) {
 			<?php foreach ( $consents as $consent ) : ?>
 				<div class="ayudawp-euw-consents__item">
 					<p class="ayudawp-euw-consents__label"><?php echo esc_html( $consent['label'] ); ?></p>
+					<?php $products_line = ayudawp_euw_consent_products_line( $consent['products'] ); ?>
+					<?php if ( '' !== $products_line ) : ?>
+						<p class="ayudawp-euw-consents__products"><?php echo esc_html( ayudawp_euw_inert_brackets( $products_line ) ); ?></p>
+					<?php endif; ?>
 					<p class="ayudawp-euw-consents__text"><?php echo wp_kses( ayudawp_euw_consent_quote( $consent['text'] ), ayudawp_euw_consent_allowed_html() ); ?></p>
 					<?php $time_line = ayudawp_euw_consent_time_line( $consent['time'] ); ?>
 					<?php if ( '' !== $time_line ) : ?>

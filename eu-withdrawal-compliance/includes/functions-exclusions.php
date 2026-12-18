@@ -437,10 +437,16 @@ function ayudawp_euw_render_product_exclusion_field() {
 	}
 
 	$select_options = array( '' => $inherit_option_label ) + $options;
+
+	// What "Inherit" resolves to, for the warning below.
+	$inherit_resolves = '' !== $source_status ? $source_status : ( $inherited ? $inherited['status'] : 'standard' );
+	$effective        = '' !== $own ? $own : $inherit_resolves;
+	$product          = ( $product_id && function_exists( 'wc_get_product' ) ) ? wc_get_product( $product_id ) : null;
+	$is_virtual       = $product && method_exists( $product, 'is_virtual' ) && $product->is_virtual();
 	?>
 	<p class="form-field _ayudawp_euw_withdrawal_status_field">
 		<label for="_ayudawp_euw_withdrawal_status"><?php esc_html_e( 'Withdrawal status', 'eu-withdrawal-compliance' ); ?></label>
-		<select id="_ayudawp_euw_withdrawal_status" name="_ayudawp_euw_withdrawal_status" class="select short">
+		<select id="_ayudawp_euw_withdrawal_status" name="_ayudawp_euw_withdrawal_status" class="select short" data-inherit="<?php echo esc_attr( $inherit_resolves ); ?>">
 			<?php foreach ( $select_options as $value => $label ) : ?>
 				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $own, $value ); ?>><?php echo esc_html( $label ); ?></option>
 			<?php endforeach; ?>
@@ -460,8 +466,54 @@ function ayudawp_euw_render_product_exclusion_field() {
 		</span>
 	</p>
 	<?php
+	// Only a warning: the shop may know better (a download that also ships a
+	// printed manual), and the status is left as chosen. Kept in step with the
+	// Virtual checkbox and the status by the script added below. Hidden with an
+	// inline style and not the hidden attribute: the stylesheet of the plugin is
+	// not loaded on this screen, and the panel styles of WooCommerce would win.
+	?>
+	<div class="ayudawp-euw-digital-shipped notice notice-warning inline" style="margin: 5px 12px 12px;<?php echo ( 'art16m_digital' === $effective && ! $is_virtual ) ? '' : ' display: none;'; ?>">
+		<p><?php esc_html_e( 'This product is not marked as Virtual, so WooCommerce ships it. The digital content exception (Article 16(m)) only covers content that is not supplied on a tangible medium. If you send something physical, such as a DVD, a USB stick or a printed book, the customer keeps the right of withdrawal: choose another status, or tick Virtual if nothing is shipped.', 'eu-withdrawal-compliance' ); ?></p>
+	</div>
+	<?php
 }
 add_action( 'woocommerce_product_options_general_product_data', 'ayudawp_euw_render_product_exclusion_field' );
+
+/**
+ * Keep the shipped digital content warning of the product editor in step.
+ *
+ * Attached to the product screen script of WooCommerce, so it only loads there.
+ */
+function ayudawp_euw_product_editor_warning_script() {
+
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+	if ( ! $screen || 'product' !== $screen->id ) {
+		return;
+	}
+
+	$js = "( function () {
+	'use strict';
+	function init() {
+		var select = document.getElementById( '_ayudawp_euw_withdrawal_status' );
+		var virtual = document.getElementById( '_virtual' );
+		var warning = document.querySelector( '.ayudawp-euw-digital-shipped' );
+		if ( ! select || ! warning ) { return; }
+		function update() {
+			var status = select.value || select.getAttribute( 'data-inherit' ) || '';
+			var shipped = virtual ? ! virtual.checked : false;
+			warning.style.display = ( 'art16m_digital' === status && shipped ) ? '' : 'none';
+		}
+		select.addEventListener( 'change', update );
+		if ( virtual ) { virtual.addEventListener( 'change', update ); }
+		update();
+	}
+	if ( 'loading' === document.readyState ) { document.addEventListener( 'DOMContentLoaded', init ); } else { init(); }
+}() );";
+
+	wp_add_inline_script( 'wc-admin-product-meta-boxes', $js );
+}
+add_action( 'admin_enqueue_scripts', 'ayudawp_euw_product_editor_warning_script', 20 );
 
 /**
  * Persist the per-product withdrawal status when the product is saved.
@@ -623,6 +675,16 @@ function ayudawp_euw_exclusions_apply_to_orders() {
  * the status can be set on either. Anything that is not an object with
  * `get_product_id()` is not an order item, and is not excluded.
  *
+ * Digital content (Article 16(m)) is the exception that depends on the order and
+ * not only on the product: the right is lost when the supply has begun with the
+ * consumer's prior express consent. So a line of digital content only counts as
+ * excluded when the order recorded consent A as given and the supply has begun
+ * (ayudawp_euw_digital_item_exclusion_holds()). Up to 2.5.0 the product status
+ * was enough, and orders without the consent (the block checkout, which does not
+ * collect it, orders created by hand or by another application, orders placed
+ * before the consents existed) or with a file never downloaded lost the
+ * withdrawal button for those lines.
+ *
  * Shared by the list of excluded items stored on a request and by the order-level
  * checks below, so every one of them reads a line the same way.
  *
@@ -638,8 +700,137 @@ function ayudawp_euw_is_order_item_excluded( $item ) {
 	$product_id   = (int) $item->get_product_id();
 	$variation_id = method_exists( $item, 'get_variation_id' ) ? (int) $item->get_variation_id() : 0;
 
-	return ayudawp_euw_is_product_excluded( $product_id )
-		|| ( $variation_id && ayudawp_euw_is_product_excluded( $variation_id ) );
+	foreach ( array_filter( array( $product_id, $variation_id ) ) as $id ) {
+
+		$status = ayudawp_euw_get_product_withdrawal_status( $id );
+
+		if ( ! ayudawp_euw_is_excluded_status( $status ) ) {
+			continue;
+		}
+
+		if ( 'art16m_digital' !== $status || ayudawp_euw_digital_item_exclusion_holds( $item ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Whether the digital content exception applies to one line of its order.
+ *
+ * Both conditions of Article 16(m) that the shop can show:
+ * - the order recorded consent A as given at checkout;
+ * - the supply has begun (ayudawp_euw_digital_delivery_started()).
+ *
+ * A line that cannot be traced to its order keeps the behaviour of 2.5.0 and
+ * counts as excluded, because there is nothing to check it against.
+ *
+ * @param object $item WC_Order_Item_Product.
+ * @return bool
+ */
+function ayudawp_euw_digital_item_exclusion_holds( $item ) {
+
+	$order = method_exists( $item, 'get_order' ) ? $item->get_order() : null;
+
+	if ( ! is_object( $order ) || ! method_exists( $order, 'get_meta' ) ) {
+		return true;
+	}
+
+	if ( 'yes' !== $order->get_meta( '_ayudawp_euw_consent_a_accepted', true ) ) {
+		return false;
+	}
+
+	return ayudawp_euw_digital_delivery_started( $order, $item );
+}
+
+/**
+ * Whether the supply of a line of digital content has begun.
+ *
+ * For a downloadable product, WooCommerce records each download, so the supply
+ * has begun once the customer downloaded a file of that line. For anything else
+ * classified as digital content (a course, a membership, streaming) WooCommerce
+ * records nothing, and access is usually given when the order is paid: the
+ * default keeps treating it as begun, as up to 2.5.0, and an integration that
+ * knows better (a lesson opened, a membership used) answers through the filter.
+ *
+ * @param object $order WC_Order.
+ * @param object $item  WC_Order_Item_Product.
+ * @return bool
+ */
+function ayudawp_euw_digital_delivery_started( $order, $item ) {
+
+	$product = method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+	$started = true;
+
+	if ( is_object( $product ) && method_exists( $product, 'is_downloadable' ) && $product->is_downloadable() ) {
+		$started = ayudawp_euw_order_item_was_downloaded( $order, $item );
+	}
+
+	/**
+	 * Filter whether the supply of a line of digital content has begun.
+	 *
+	 * Only asked when the order recorded consent A as given. Return false to keep
+	 * the right of withdrawal for that line (the button and the notices treat it
+	 * as a regular product), true to apply the Article 16(m) exception.
+	 *
+	 * @param bool   $started Whether the supply has begun. For a downloadable
+	 *                        product, whether a file of the line was downloaded;
+	 *                        for anything else, true.
+	 * @param object $item    WC_Order_Item_Product.
+	 * @param object $order   WC_Order.
+	 */
+	return (bool) apply_filters( 'ayudawp_euw_digital_delivery_started', $started, $item, $order );
+}
+
+/**
+ * Whether the customer downloaded any file of an order line.
+ *
+ * Reads the download count WooCommerce keeps on each download permission of the
+ * order, for the product and for its variation, which is where the permission
+ * lives when the variation holds the files.
+ *
+ * @param object $order WC_Order.
+ * @param object $item  WC_Order_Item_Product.
+ * @return bool
+ */
+function ayudawp_euw_order_item_was_downloaded( $order, $item ) {
+
+	if ( ! class_exists( 'WC_Data_Store' ) || ! method_exists( $order, 'get_id' ) ) {
+		return false;
+	}
+
+	try {
+		$store = WC_Data_Store::load( 'customer-download' );
+	} catch ( Exception $e ) {
+		return false;
+	}
+
+	$ids = array_filter(
+		array(
+			method_exists( $item, 'get_variation_id' ) ? (int) $item->get_variation_id() : 0,
+			(int) $item->get_product_id(),
+		)
+	);
+
+	foreach ( $ids as $product_id ) {
+
+		$rows = $store->get_downloads(
+			array(
+				'order_id'   => (int) $order->get_id(),
+				'product_id' => $product_id,
+				'return'     => 'download_count',
+			)
+		);
+
+		foreach ( (array) $rows as $row ) {
+			if ( is_array( $row ) && isset( $row['download_count'] ) && (int) $row['download_count'] > 0 ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
 }
 
 /**

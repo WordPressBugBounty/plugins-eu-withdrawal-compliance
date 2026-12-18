@@ -279,6 +279,12 @@
 	color: #6c5700;
 }
 
+.ayudawp-euw-wrapper .ayudawp-euw-notice--info {
+	background: #f0f6fb;
+	border-color: #72aee6;
+	color: #1c4966;
+}
+
 /* "What happens next" list inside the success notice, shown once a request is
    sent. The notice zeroes the margin of its paragraphs, so the title and the
    list get their own small spacing here. */
@@ -478,6 +484,23 @@
 
 .ayudawp-euw-request-note,
 .ayudawp-euw-request-hash {
+	display: block;
+	margin-top: 0.25rem;
+}
+
+.ayudawp-euw-request-note {
+	margin-top: 0.5rem;
+	padding-left: 0.6rem;
+	border-left: 3px solid #dcdcde;
+}
+
+.ayudawp-euw-request-note-label {
+	display: block;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.ayudawp-euw-request-note .ayudawp-euw-paragraph {
 	display: block;
 	margin-top: 0.25rem;
 }

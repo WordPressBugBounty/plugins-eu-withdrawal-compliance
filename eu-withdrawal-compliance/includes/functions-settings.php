@@ -276,6 +276,26 @@ function ayudawp_euw_register_settings() {
 
 	register_setting(
 		'ayudawp_euw_settings_group',
+		'ayudawp_euw_consent_b_note_enabled',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'ayudawp_euw_sanitize_yes_no',
+			'default'           => 'no',
+		)
+	);
+
+	register_setting(
+		'ayudawp_euw_settings_group',
+		'ayudawp_euw_consent_b_note_text',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'sanitize_textarea_field',
+			'default'           => '',
+		)
+	);
+
+	register_setting(
+		'ayudawp_euw_settings_group',
 		'ayudawp_euw_consent_location',
 		array(
 			'type'              => 'string',
@@ -981,6 +1001,8 @@ function ayudawp_euw_woocommerce_only_settings() {
 		'ayudawp_euw_consent_b_enabled',
 		'ayudawp_euw_consent_b_required',
 		'ayudawp_euw_consent_b_text',
+		'ayudawp_euw_consent_b_note_enabled',
+		'ayudawp_euw_consent_b_note_text',
 		'ayudawp_euw_consent_location',
 		'ayudawp_euw_excluded_notice_enabled',
 		'ayudawp_euw_excluded_notice_title_art16m_digital',
@@ -1063,6 +1085,10 @@ function ayudawp_euw_editable_text_defaults() {
 
 	if ( function_exists( 'ayudawp_euw_consent_b_default_text' ) ) {
 		$defaults['ayudawp_euw_consent_b_text'] = ayudawp_euw_consent_b_default_text();
+	}
+
+	if ( function_exists( 'ayudawp_euw_consent_b_note_default_text' ) ) {
+		$defaults['ayudawp_euw_consent_b_note_text'] = ayudawp_euw_consent_b_note_default_text();
 	}
 
 	if ( function_exists( 'ayudawp_euw_excluded_notice_defaults' ) ) {
@@ -2061,6 +2087,23 @@ function ayudawp_euw_field_consent_b_callback() {
 			);
 			?>
 		</p>
+		<p class="description ayudawp-euw-risk-note">
+			<?php esc_html_e( 'The risk: the law treats this request as something the customer wants, and no source we know of says whether a shop may make it a condition of the sale. If a court or a consumer authority sees a mandatory box as part of the terms and not as the customer\'s own request, the shop cannot charge for the service already provided and has to refund all of it (Article 14(4)(a)(ii) of Directive 2011/83/EU; Art. 108.5 TRLGDCU in Spain). The safe alternative is to leave it optional and not start until the period ends when the box is not ticked.', 'eu-withdrawal-compliance' ); ?>
+		</p>
+		<?php $note_default = ayudawp_euw_editable_text_default( 'ayudawp_euw_consent_b_note_text' ); ?>
+		<p>
+			<label>
+				<input type="checkbox" name="ayudawp_euw_consent_b_note_enabled" value="yes" <?php checked( 'yes', get_option( 'ayudawp_euw_consent_b_note_enabled', 'no' ) ); ?>>
+				<strong><?php esc_html_e( 'When it is optional, say under it what happens if it is not ticked', 'eu-withdrawal-compliance' ); ?></strong>
+			</label>
+		</p>
+		<p>
+			<label for="ayudawp_euw_consent_b_note_text" class="screen-reader-text"><?php esc_html_e( 'Text under the checkbox', 'eu-withdrawal-compliance' ); ?></label>
+			<textarea name="ayudawp_euw_consent_b_note_text" id="ayudawp_euw_consent_b_note_text" rows="2" class="large-text" placeholder="<?php echo esc_attr( $note_default ); ?>"><?php echo esc_textarea( (string) get_option( 'ayudawp_euw_consent_b_note_text', '' ) ); ?></textarea>
+		</p>
+		<p class="description">
+			<?php esc_html_e( 'Off by default, because the plugin only shows the text: not starting the service until the withdrawal period ends is up to you. Switch it on only if that is what your shop does. Leave the text empty to use the one shown in the field, which follows the language of each customer.', 'eu-withdrawal-compliance' ); ?>
+		</p>
 		<?php if ( 'yes' !== $enabled && ( $usage['products'] || $usage['categories'] ) ) : ?>
 			<div class="notice notice-warning inline">
 				<p>
@@ -2981,6 +3024,13 @@ function ayudawp_euw_render_status_email_body_editor( $status ) {
 		esc_textarea( $text ),
 		esc_attr( $defaults[ $status ] )
 	);
+
+	// Changing the status of a request sends this email and nothing else: the
+	// order, its payment and its stock are untouched. Said next to the two
+	// statuses whose wording invites the opposite reading.
+	if ( 'accepted' === $status || 'completed' === $status ) {
+		echo '<p class="description">' . esc_html__( 'Changing the status of a request does not refund, cancel or change the order in WooCommerce. Make any refund from the order itself.', 'eu-withdrawal-compliance' ) . '</p>';
+	}
 }
 
 /**

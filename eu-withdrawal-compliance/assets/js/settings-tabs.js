@@ -27,6 +27,7 @@
 			setupTabs( root );
 			foldFieldHelp( root );
 			foldSectionIntros( root );
+			restoreDefaultButtons( root );
 		} finally {
 			root.classList.add( 'ayudawp-euw-ready' );
 		}
@@ -280,6 +281,63 @@
 			intro.forEach( function ( paragraph ) {
 				details.appendChild( paragraph );
 			} );
+		} );
+	}
+
+	/* Back to the default text --------------------------------------------- */
+
+	// A field with a default text keeps that default as its placeholder and is
+	// stored empty, so the text follows the language of each reader. Emptying the
+	// field is how it goes back to the default; this button does it in one click
+	// and only shows while the field holds a text of its own.
+	function restoreDefaultButtons( root ) {
+		var names = Array.isArray( strings.defaultFields ) ? strings.defaultFields : [];
+
+		names.forEach( function ( name ) {
+			var field = root.querySelector( '[name="' + String( name ).replace( /["\\]/g, '' ) + '"]' );
+			var row, button, notice;
+
+			if ( ! field || ( 'TEXTAREA' !== field.tagName && 'INPUT' !== field.tagName ) ) {
+				return;
+			}
+
+			row = document.createElement( 'span' );
+			row.className = 'ayudawp-euw-restore-default-row';
+
+			button = document.createElement( 'button' );
+			button.type = 'button';
+			button.className = 'button-link ayudawp-euw-restore-default';
+			button.textContent = strings.restoreDefault || 'Restore default text';
+
+			notice = document.createElement( 'span' );
+			notice.className = 'ayudawp-euw-restore-default-notice';
+			notice.setAttribute( 'role', 'status' );
+
+			row.appendChild( button );
+			row.appendChild( notice );
+			field.parentNode.insertBefore( row, field.nextSibling );
+
+			function update() {
+				button.hidden = '' === field.value.trim();
+			}
+
+			button.addEventListener( 'click', function () {
+				field.value = '';
+				field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+				field.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+				notice.textContent = strings.restoredNotice || '';
+				update();
+				field.focus();
+			} );
+
+			field.addEventListener( 'input', function () {
+				if ( '' !== field.value.trim() ) {
+					notice.textContent = '';
+				}
+				update();
+			} );
+
+			update();
 		} );
 	}
 

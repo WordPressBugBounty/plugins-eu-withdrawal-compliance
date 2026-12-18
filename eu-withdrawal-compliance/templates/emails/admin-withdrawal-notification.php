@@ -80,6 +80,14 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); // phpcs:ignore
 </div>
 <?php endif; ?>
 
+<?php if ( ! empty( $d['company'] ) ) : ?>
+<div style="padding:12px 14px;margin-bottom:18px;border:1px solid #e5e5e5;">
+	<?php foreach ( $d['company'] as $ayudawp_euw_index => $ayudawp_euw_line ) : ?>
+	<p style="margin:0 0 6px;<?php echo 0 === $ayudawp_euw_index ? 'font-weight:bold;' : ''; ?>"><?php echo esc_html( $ayudawp_euw_line ); ?></p>
+	<?php endforeach; ?>
+</div>
+<?php endif; ?>
+
 <p><a href="<?php echo esc_url( $d['edit_link'] ); ?>"><?php esc_html_e( 'View in admin:', 'eu-withdrawal-compliance' ); ?></a></p>
 
 <?php

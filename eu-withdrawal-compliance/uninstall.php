@@ -40,6 +40,8 @@ $ayudawp_euw_options = array(
 	'ayudawp_euw_consent_b_enabled',
 	'ayudawp_euw_consent_b_text',
 	'ayudawp_euw_consent_b_required',
+	'ayudawp_euw_consent_b_note_enabled',
+	'ayudawp_euw_consent_b_note_text',
 	'ayudawp_euw_consent_location',
 	// Harmonised legal guarantee notice.
 	'ayudawp_euw_guarantee_enabled',

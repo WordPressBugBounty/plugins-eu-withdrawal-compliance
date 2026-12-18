@@ -202,7 +202,20 @@ function ayudawp_euw_guarantee_attach_pdf( $attachments, $email_id, $object = nu
 	$path = ayudawp_euw_guarantee_pdf_path( ayudawp_euw_guarantee_lang() );
 
 	if ( '' !== $path && ! in_array( $path, $attachments, true ) ) {
-		$attachments[] = $path;
+
+		// The customer sees the name of the attachment, and the file on disk is
+		// notice-<lang>.pdf. wp_mail() takes a string key as the name the
+		// attachment travels with (wp-includes/pluggable.php:565-569 in 7.2), so
+		// the file stays where it is and the name is translated. A WordPress old
+		// enough to ignore the key sends the file name, as until now.
+		$name = sanitize_file_name( _x( 'legal-guarantee-notice', 'file name of the PDF attached to order emails, without extension', 'eu-withdrawal-compliance' ) );
+		$name = ( '' !== $name ? $name : 'legal-guarantee-notice' ) . '.pdf';
+
+		if ( isset( $attachments[ $name ] ) ) {
+			$attachments[] = $path;
+		} else {
+			$attachments[ $name ] = $path;
+		}
 	}
 
 	return $attachments;

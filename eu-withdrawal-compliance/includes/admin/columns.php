@@ -43,6 +43,12 @@ function ayudawp_euw_admin_column_content( $column, $post_id ) {
 	switch ( $column ) {
 		case 'ayudawp_euw_customer':
 			echo esc_html( get_post_meta( $post_id, '_ayudawp_euw_name', true ) );
+
+			$company = (string) get_post_meta( $post_id, '_ayudawp_euw_billing_company', true );
+
+			if ( '' !== $company ) {
+				echo '<br><span class="ayudawp-euw-company">' . esc_html( $company ) . '</span>';
+			}
 			break;
 
 		case 'ayudawp_euw_email':
@@ -99,13 +105,13 @@ function ayudawp_euw_admin_column_content( $column, $post_id ) {
 		case 'ayudawp_euw_status':
 			$status = get_post_meta( $post_id, '_ayudawp_euw_status', true );
 			$labels = array(
-				'pending'   => __( 'Pending', 'eu-withdrawal-compliance' ),
-				'accepted'  => __( 'Accepted', 'eu-withdrawal-compliance' ),
-				'rejected'  => __( 'Rejected', 'eu-withdrawal-compliance' ),
-				'completed' => __( 'Completed', 'eu-withdrawal-compliance' ),
+				'pending'   => _x( 'Pending', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+				'accepted'  => _x( 'Accepted', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+				'rejected'  => _x( 'Rejected', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+				'completed' => _x( 'Completed', 'withdrawal request status', 'eu-withdrawal-compliance' ),
 			);
 
-			$label = isset( $labels[ $status ] ) ? $labels[ $status ] : __( 'Pending', 'eu-withdrawal-compliance' );
+			$label = isset( $labels[ $status ] ) ? $labels[ $status ] : _x( 'Pending', 'withdrawal request status', 'eu-withdrawal-compliance' );
 			$class = 'ayudawp-euw-status-' . sanitize_html_class( $status ? $status : 'pending' );
 
 			printf(
@@ -113,6 +119,40 @@ function ayudawp_euw_admin_column_content( $column, $post_id ) {
 				esc_attr( $class ),
 				esc_html( $label )
 			);
+
+			// Marks: a border and no fill, so they do not read as a status. The
+			// title repeats the line of the request screen.
+			$marks   = array();
+			$company = (string) get_post_meta( $post_id, '_ayudawp_euw_billing_company', true );
+			$late    = ayudawp_euw_get_late_mark( $post_id );
+
+			if ( '' !== $company ) {
+				$marks[] = sprintf(
+					'<span class="ayudawp-euw-mark ayudawp-euw-mark-company" title="%1$s">%2$s</span>',
+					esc_attr( ayudawp_euw_company_mark_line( $company ) ),
+					esc_html__( 'Company in billing', 'eu-withdrawal-compliance' )
+				);
+			}
+
+			if ( ! empty( $late ) ) {
+				$marks[] = sprintf(
+					'<span class="ayudawp-euw-mark ayudawp-euw-mark-late" title="%1$s">%2$s</span>',
+					esc_attr( ayudawp_euw_late_mark_line( $late ) ),
+					esc_html__( 'Check deadline', 'eu-withdrawal-compliance' )
+				);
+			}
+
+			if ( ! empty( $marks ) ) {
+				echo wp_kses(
+					'<span class="ayudawp-euw-marks">' . implode( ' ', $marks ) . '</span>',
+					array(
+						'span' => array(
+							'class' => true,
+							'title' => true,
+						),
+					)
+				);
+			}
 			break;
 	}
 }

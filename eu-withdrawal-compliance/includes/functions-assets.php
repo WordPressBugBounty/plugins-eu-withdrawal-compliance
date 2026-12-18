@@ -194,6 +194,17 @@ function ayudawp_euw_enqueue_admin( $hook ) { // phpcs:ignore Generic.CodeAnalys
 		AYUDAWP_EUW_VERSION
 	);
 
+	// The status box of a request: warnings that follow what is chosen.
+	if ( $is_cpt_screen && 'post' === $screen->base ) {
+		wp_enqueue_script(
+			'ayudawp-euw-request-status',
+			AYUDAWP_EUW_URL . 'assets/js/request-status.js',
+			array(),
+			AYUDAWP_EUW_VERSION,
+			true
+		);
+	}
+
 	// The settings page is the only screen with a media picker: the one that
 	// swaps the bundled guarantee notice of a language for a file of your own.
 	if ( $is_settings_screen ) {
@@ -228,7 +239,11 @@ function ayudawp_euw_enqueue_admin( $hook ) { // phpcs:ignore Generic.CodeAnalys
 			'ayudawp-euw-settings-tabs',
 			'ayudawpEuwSettings',
 			array(
-				'moreInfo' => __( 'More information', 'eu-withdrawal-compliance' ),
+				'moreInfo'       => __( 'More information', 'eu-withdrawal-compliance' ),
+				'restoreDefault' => __( 'Restore default text', 'eu-withdrawal-compliance' ),
+				'restoredNotice' => __( 'The field is empty, so the default text is used, in the language of each reader. Save the changes to keep it.', 'eu-withdrawal-compliance' ),
+				// Nested, so wp_localize_script() keeps it an array.
+				'defaultFields'  => function_exists( 'ayudawp_euw_editable_text_defaults' ) ? array_keys( ayudawp_euw_editable_text_defaults() ) : array(),
 			)
 		);
 
@@ -339,6 +354,15 @@ function ayudawp_euw_enqueue_checkout_consent_assets() {
 		array( 'jquery' ),
 		AYUDAWP_EUW_VERSION,
 		true
+	);
+
+	// Two lines under the checkbox (the products it covers and the optional
+	// note of Type B): too little for a stylesheet of their own.
+	wp_register_style( 'ayudawp-euw-checkout-consent', false, array(), AYUDAWP_EUW_VERSION );
+	wp_enqueue_style( 'ayudawp-euw-checkout-consent' );
+	wp_add_inline_style(
+		'ayudawp-euw-checkout-consent',
+		'.ayudawp-euw-checkout-consent .ayudawp-euw-checkout-consent__products,.ayudawp-euw-checkout-consent .ayudawp-euw-checkout-consent__note{display:block;margin-top:.3em;font-size:.9em;opacity:.85}'
 	);
 }
 add_action( 'wp_enqueue_scripts', 'ayudawp_euw_enqueue_checkout_consent_assets' );

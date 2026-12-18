@@ -460,30 +460,62 @@ function ayudawp_euw_order_date_matches( $order, $declared_date ) {
  */
 function ayudawp_euw_get_order_deadline_timestamp( $order ) {
 
-	$basis     = get_option( 'ayudawp_euw_deadline_basis', 'order_date' );
+	$info = ayudawp_euw_get_order_deadline_info( $order );
+
+	return $info['deadline'];
+}
+
+/**
+ * The approximate withdrawal window of an order, with what it was counted from.
+ *
+ * The same calculation as ayudawp_euw_get_order_deadline_timestamp(), which
+ * returns only the deadline. The rest is what the request screen needs to explain
+ * the "Check deadline" mark: the date the period was counted from, whether that
+ * is the completion date or the order date (and whether the order date stands in
+ * for a completion date the order does not have), and the grace days added.
+ *
+ * @param object $order WC_Order instance.
+ * @return array{deadline:int, base:int, basis:string, grace:int} Timestamps in
+ *         Unix time; basis is 'completion_date', 'order_date' or
+ *         'order_date_fallback'. Deadline and base are 0 without a usable date.
+ */
+function ayudawp_euw_get_order_deadline_info( $order ) {
+
+	$setting   = get_option( 'ayudawp_euw_deadline_basis', 'order_date' );
+	$basis     = 'order_date';
 	$base_date = null;
 
-	if ( 'completion_date' === $basis && method_exists( $order, 'get_date_completed' ) ) {
+	if ( 'completion_date' === $setting && method_exists( $order, 'get_date_completed' ) ) {
 		$base_date = $order->get_date_completed();
+		$basis     = $base_date ? 'completion_date' : 'order_date_fallback';
 	}
 
 	if ( ! $base_date && method_exists( $order, 'get_date_created' ) ) {
 		$base_date = $order->get_date_created();
 	}
 
-	if ( ! $base_date ) {
-		return 0;
-	}
-
-	$deadline = $base_date->getTimestamp() + ( 14 * DAY_IN_SECONDS );
-
 	$option_grace = (int) get_option( 'ayudawp_euw_grace_days', 0 );
 
 	/** This filter is documented in includes/functions-woocommerce.php */
 	$grace_days = (int) apply_filters( 'ayudawp_euw_grace_days', $option_grace );
-	$deadline  += $grace_days * DAY_IN_SECONDS;
 
-	return $deadline;
+	if ( ! $base_date ) {
+		return array(
+			'deadline' => 0,
+			'base'     => 0,
+			'basis'    => $basis,
+			'grace'    => $grace_days,
+		);
+	}
+
+	$base = (int) $base_date->getTimestamp();
+
+	return array(
+		'deadline' => $base + ( 14 * DAY_IN_SECONDS ) + ( $grace_days * DAY_IN_SECONDS ),
+		'base'     => $base,
+		'basis'    => $basis,
+		'grace'    => $grace_days,
+	);
 }
 
 /**
@@ -928,6 +960,13 @@ function ayudawp_euw_account_endpoint_content() {
 	$prefill_ref = ayudawp_euw_get_prefill_order_id();
 	$atts        = ( '' !== $prefill_ref ) ? ayudawp_euw_get_order_prefill( $prefill_ref ) : array();
 
+	// What the signed link adds to the order: the rejected request being
+	// contested, or the partial scope of "Withdraw from other products". Only on
+	// the customer's own order, the one the pre-fill locks.
+	if ( ! empty( $atts['lock'] ) ) {
+		$atts = array_merge( $atts, ayudawp_euw_get_prefill_extras( $prefill_ref ) );
+	}
+
 	if ( empty( $atts ) ) {
 		$user = wp_get_current_user();
 		$atts = array(
@@ -1002,8 +1041,12 @@ function ayudawp_euw_get_customer_requests( $user_id = 0, $limit = 20 ) {
 			'post_type'              => 'ayudawp_withdrawal',
 			'post_status'            => 'any',
 			'posts_per_page'         => absint( $limit ),
-			'orderby'                => 'date',
-			'order'                  => 'DESC',
+			// Newest first, and by ID when two share the same second: the list
+			// reads the first request of an order as its latest one.
+			'orderby'                => array(
+				'date' => 'DESC',
+				'ID'   => 'DESC',
+			),
 			'fields'                 => 'ids',
 			'no_found_rows'          => true,
 			'update_post_term_cache' => false,
@@ -1044,6 +1087,128 @@ function ayudawp_euw_get_customer_order_ids( $user_id ) {
 }
 
 /**
+ * Text that says when a request was decided, one per status.
+ *
+ * A single "Resolved on %s." read the same for an accepted request and for one
+ * that was not accepted, and the customer had to look at the status to tell.
+ *
+ * @param string $status Request status.
+ * @return string Translated text with a %s for the date. Not escaped.
+ */
+function ayudawp_euw_customer_resolved_on_text( $status ) {
+
+	switch ( $status ) {
+		case 'accepted':
+			/* translators: %s: date the request was accepted. */
+			return __( 'Accepted on %s.', 'eu-withdrawal-compliance' );
+
+		case 'rejected':
+			/* translators: %s: date the request was not accepted. */
+			return __( 'Not accepted on %s.', 'eu-withdrawal-compliance' );
+
+		case 'completed':
+			/* translators: %s: date the request was processed. */
+			return __( 'Processed on %s.', 'eu-withdrawal-compliance' );
+	}
+
+	/* translators: %s: date the request was resolved. */
+	return __( 'Resolved on %s.', 'eu-withdrawal-compliance' );
+}
+
+/**
+ * Plain text, already escaped, with its paragraphs and line breaks kept.
+ *
+ * wpautop() would add <p>, and a <p> inside the <span> of a table cell is not
+ * valid HTML, so the browser closes the cell's spans early and themes lay it out
+ * as they like. Each paragraph goes in a span shown as a block instead, and a
+ * single line break stays a <br>.
+ *
+ * @param string $escaped Text already passed through esc_html().
+ * @return string HTML with only span and br tags.
+ */
+function ayudawp_euw_text_paragraphs_inline( $escaped ) {
+
+	$text       = str_replace( array( "\r\n", "\r" ), "\n", trim( (string) $escaped ) );
+	$paragraphs = preg_split( '/\n\s*\n/', $text );
+	$out        = '';
+
+	foreach ( (array) $paragraphs as $paragraph ) {
+		$paragraph = trim( $paragraph );
+
+		if ( '' === $paragraph ) {
+			continue;
+		}
+
+		$out .= '<span class="ayudawp-euw-paragraph">' . nl2br( $paragraph, false ) . '</span>';
+	}
+
+	return $out;
+}
+
+/**
+ * The button a row of the customer's request list offers, if any.
+ *
+ * - A request that was not accepted can be contested. If the order already has a
+ *   newer request, the button takes the customer to that row instead of opening
+ *   the form for a second time.
+ * - The latest request of an order, accepted or processed, that covered only some
+ *   products offers to withdraw from the rest, while the order still allows a new
+ *   request (its status, the strict deadline, products not all excluded).
+ *
+ * @param int    $request_id Request ID.
+ * @param string $status     Request status.
+ * @param int    $order_id   Linked WooCommerce order ID, or 0.
+ * @param string $order_ref  Order number as the request stores it.
+ * @param bool   $is_partial Whether the request covered only some products.
+ * @param int    $latest_id  Latest request of the same order in this list.
+ * @return array{url: string, label: string}|array Empty for no button.
+ */
+function ayudawp_euw_account_request_action( $request_id, $status, $order_id, $order_ref, $is_partial, $latest_id ) {
+
+	if ( ! $order_id ) {
+		return array();
+	}
+
+	if ( 'rejected' === $status ) {
+
+		if ( $latest_id && $latest_id !== $request_id ) {
+			return array(
+				'url'   => '#ayudawp-euw-request-' . absint( $latest_id ),
+				'label' => __( 'Contest the rejection', 'eu-withdrawal-compliance' ),
+			);
+		}
+
+		$url = ayudawp_euw_get_prefill_endpoint_url( $order_ref, array( 'contest' => $request_id ) );
+
+		return ( '' !== $url )
+			? array(
+				'url'   => $url,
+				'label' => __( 'Contest the rejection', 'eu-withdrawal-compliance' ),
+			)
+			: array();
+	}
+
+	if ( ! $is_partial || $latest_id !== $request_id || ! in_array( $status, array( 'accepted', 'completed' ), true ) ) {
+		return array();
+	}
+
+	$order = function_exists( 'wc_get_order' ) ? wc_get_order( $order_id ) : false;
+
+	if ( ! $order || absint( $order->get_customer_id() ) !== get_current_user_id() || ! ayudawp_euw_should_show_withdrawal( $order ) ) {
+		return array();
+	}
+
+	$url = ayudawp_euw_get_prefill_endpoint_url( $order_ref, array( 'scope' => 'partial' ) );
+
+	return ( '' !== $url )
+		? array(
+			'url'   => $url,
+			'label' => __( 'Withdraw from other products in this order', 'eu-withdrawal-compliance' ),
+		)
+		: array();
+}
+
+/**
  * Render the customer's own withdrawal requests above the form.
  *
  * Echoes nothing when the customer has no requests: an empty table pushing the
@@ -1060,6 +1225,20 @@ function ayudawp_euw_render_account_requests() {
 	}
 
 	$date_format = get_option( 'date_format' );
+
+	// The list comes newest first, so the first request seen for an order is the
+	// latest one. A rejection that already has a newer request waiting for an
+	// answer points there instead of opening the form again, and only the latest
+	// request of an order offers to withdraw from the rest of it.
+	$latest_for_order = array();
+
+	foreach ( $requests as $listed_id ) {
+		$listed_order = absint( get_post_meta( $listed_id, '_ayudawp_euw_wc_order_id', true ) );
+
+		if ( $listed_order && ! isset( $latest_for_order[ $listed_order ] ) ) {
+			$latest_for_order[ $listed_order ] = $listed_id;
+		}
+	}
 	?>
 	<section class="ayudawp-euw-requests" id="ayudawp-euw-requests">
 
@@ -1091,16 +1270,26 @@ function ayudawp_euw_render_account_requests() {
 					$comment   = (string) get_post_meta( $request_id, '_ayudawp_euw_status_comment', true );
 					$hash      = (string) get_post_meta( $request_id, '_ayudawp_euw_receipt_hash', true );
 
-					$scope_label = ( 'partial' === get_post_meta( $request_id, '_ayudawp_euw_scope', true ) )
+					$is_partial  = ( 'partial' === get_post_meta( $request_id, '_ayudawp_euw_scope', true ) );
+					$scope_label = $is_partial
 						? __( 'Specific products', 'eu-withdrawal-compliance' )
 						: __( 'Full order', 'eu-withdrawal-compliance' );
+
+					// The order page of My Account is WooCommerce's, and it only opens
+					// for the account that owns the order. A request can be listed here
+					// because it was sent from this account for an order of another one
+					// (an address typed by hand, a guest order claimed later), and that
+					// link led to an error page.
+					$can_view_order = $order_id && current_user_can( 'view_order', $order_id );
+
+					$latest_id = ( $order_id && isset( $latest_for_order[ $order_id ] ) ) ? $latest_for_order[ $order_id ] : $request_id;
 					?>
-					<tr>
+					<tr id="<?php echo esc_attr( 'ayudawp-euw-request-' . $request_id ); ?>">
 						<td data-title="<?php esc_attr_e( 'Submitted', 'eu-withdrawal-compliance' ); ?>">
 							<?php echo esc_html( $submitted ? wp_date( $date_format, $submitted ) : '—' ); ?>
 						</td>
 						<td data-title="<?php esc_attr_e( 'Order', 'eu-withdrawal-compliance' ); ?>">
-							<?php if ( $order_id && function_exists( 'wc_get_endpoint_url' ) && function_exists( 'wc_get_page_permalink' ) ) : ?>
+							<?php if ( $can_view_order && function_exists( 'wc_get_endpoint_url' ) && function_exists( 'wc_get_page_permalink' ) ) : ?>
 								<a href="<?php echo esc_url( wc_get_endpoint_url( 'view-order', $order_id, wc_get_page_permalink( 'myaccount' ) ) ); ?>">
 									<?php echo esc_html( ayudawp_euw_inert_brackets( $order_ref ) ); ?>
 								</a>
@@ -1123,8 +1312,7 @@ function ayudawp_euw_render_account_requests() {
 								<?php elseif ( $resolved ) : ?>
 									<?php
 									printf(
-										/* translators: %s: date the request was resolved. */
-										esc_html__( 'Resolved on %s.', 'eu-withdrawal-compliance' ),
+										esc_html( ayudawp_euw_customer_resolved_on_text( $status ) ),
 										esc_html( wp_date( $date_format, $resolved ) )
 									);
 									?>
@@ -1132,14 +1320,20 @@ function ayudawp_euw_render_account_requests() {
 
 								<?php if ( '' !== $comment ) : ?>
 									<span class="ayudawp-euw-request-note">
+										<span class="ayudawp-euw-request-note-label"><?php esc_html_e( 'Note from the shop', 'eu-withdrawal-compliance' ); ?></span>
 										<?php
-										printf(
-											/* translators: %s: note written by the shop when resolving the request. */
-											esc_html__( 'Note from the shop: %s', 'eu-withdrawal-compliance' ),
-											// Written by whoever manages requests, who may lack unfiltered_html
-											// (or be the admin of one site of a network), and this screen can be
-											// rendered by a page builder that runs shortcodes once more.
-											esc_html( ayudawp_euw_inert_brackets( $comment ) )
+										// Written by whoever manages requests, who may lack unfiltered_html
+										// (or be the admin of one site of a network), and this screen can be
+										// rendered by a page builder that runs shortcodes once more. Escaped
+										// as text; only the paragraphs and line breaks the shop typed are
+										// added back, as spans, because this sits inside a table cell that
+										// themes style as inline text.
+										echo wp_kses(
+											ayudawp_euw_text_paragraphs_inline( esc_html( ayudawp_euw_inert_brackets( $comment ) ) ),
+											array(
+												'span' => array( 'class' => true ),
+												'br'   => array(),
+											)
 										);
 										?>
 									</span>
@@ -1158,9 +1352,13 @@ function ayudawp_euw_render_account_requests() {
 								<?php endif; ?>
 							</span>
 
-							<?php if ( 'rejected' === $status && $order_id ) : ?>
-								<a class="ayudawp-euw-button ayudawp-euw-button--secondary" href="<?php echo esc_url( ayudawp_euw_get_prefill_endpoint_url( $order_ref ) ); ?>">
-									<?php esc_html_e( 'Contest the rejection', 'eu-withdrawal-compliance' ); ?>
+							<?php
+							$row_action = ayudawp_euw_account_request_action( $request_id, $status, $order_id, $order_ref, $is_partial, $latest_id );
+
+							if ( ! empty( $row_action ) ) :
+								?>
+								<a class="ayudawp-euw-button ayudawp-euw-button--secondary" href="<?php echo esc_url( $row_action['url'] ); ?>">
+									<?php echo esc_html( $row_action['label'] ); ?>
 								</a>
 							<?php endif; ?>
 						</td>
@@ -1237,6 +1435,59 @@ function ayudawp_euw_request_belongs_to_user( $request_id, $user_id ) {
 	$order = wc_get_order( $order_id );
 
 	return ( $order && method_exists( $order, 'get_customer_id' ) && absint( $order->get_customer_id() ) === $user_id );
+}
+
+/**
+ * A rejected request of the current customer that a new one may contest.
+ *
+ * Contesting is offered from My Account, and the ID travels in the address and
+ * then in a hidden field, so it is checked every time it is read: the request
+ * must exist, be rejected and belong to the account. When the order of the new
+ * request is known, it must be the same one.
+ *
+ * @param int $request_id  Request ID.
+ * @param int $wc_order_id Optional. WooCommerce order the new request is for.
+ * @return array Empty when it cannot be contested; otherwise 'id', 'order' (as
+ *               the request stores it), 'sent' and 'rejected' (dates in the
+ *               site's format), 'scope' and 'wc_order_id'.
+ */
+function ayudawp_euw_get_contestable_request( $request_id, $wc_order_id = 0 ) {
+
+	$request_id = absint( $request_id );
+	$user_id    = get_current_user_id();
+
+	if ( ! $request_id || ! $user_id || 'ayudawp_withdrawal' !== get_post_type( $request_id ) ) {
+		return array();
+	}
+
+	if ( 'rejected' !== get_post_meta( $request_id, '_ayudawp_euw_status', true ) ) {
+		return array();
+	}
+
+	if ( ! ayudawp_euw_request_belongs_to_user( $request_id, $user_id ) ) {
+		return array();
+	}
+
+	$linked_order = absint( get_post_meta( $request_id, '_ayudawp_euw_wc_order_id', true ) );
+
+	if ( ! $linked_order || ( $wc_order_id && absint( $wc_order_id ) !== $linked_order ) ) {
+		return array();
+	}
+
+	$date_format = get_option( 'date_format' );
+	$sent        = (string) get_post_meta( $request_id, '_ayudawp_euw_submitted_at', true );
+	$sent        = '' !== $sent ? strtotime( $sent . ' UTC' ) : get_post_time( 'U', true, $request_id );
+	$rejected    = (string) get_post_meta( $request_id, '_ayudawp_euw_status_changed_at', true );
+	$rejected    = '' !== $rejected ? strtotime( $rejected . ' UTC' ) : 0;
+
+	return array(
+		'id'          => $request_id,
+		'order'       => (string) get_post_meta( $request_id, '_ayudawp_euw_order', true ),
+		'sent'        => $sent ? wp_date( $date_format, $sent ) : '—',
+		'rejected'    => $rejected ? wp_date( $date_format, $rejected ) : '—',
+		'scope'       => ( 'partial' === get_post_meta( $request_id, '_ayudawp_euw_scope', true ) ) ? 'partial' : 'full',
+		'wc_order_id' => $linked_order,
+	);
 }
 
 /**
@@ -1423,7 +1674,7 @@ function ayudawp_euw_add_order_action( $actions, $order ) {
 	// login screen, a dead end for someone with no account, so a visitor gets the
 	// public form instead: the same link the order emails carry.
 	$url = is_user_logged_in()
-		? ayudawp_euw_get_prefill_endpoint_url( $order_ref )
+		? ayudawp_euw_get_prefill_endpoint_url( $order_ref, ( 'contest' === $offer ) ? array( 'contest' => $existing ) : array() )
 		: ayudawp_euw_get_public_form_url( $order );
 
 	if ( '' === $url ) {
@@ -1450,9 +1701,12 @@ function ayudawp_euw_add_order_action( $actions, $order ) {
  * unlock the locked pre-fill of the customer's own order details.
  *
  * @param string $order_ref Order number as shown to the customer.
+ * @param array  $extra     Optional. 'contest' => ID of the rejected request
+ *                          being contested; 'scope' => 'partial' to preselect
+ *                          withdrawing from some products only.
  * @return string Endpoint URL, or an empty string without WooCommerce.
  */
-function ayudawp_euw_get_prefill_endpoint_url( $order_ref ) {
+function ayudawp_euw_get_prefill_endpoint_url( $order_ref, $extra = array() ) {
 
 	if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
 		return '';
@@ -1462,13 +1716,23 @@ function ayudawp_euw_get_prefill_endpoint_url( $order_ref ) {
 	// number split the parameter and the nonce no longer matched it, and a "#"
 	// cut the URL short. The nonce is still created on the raw reference: PHP
 	// decodes the value before ayudawp_euw_get_prefill_order_id() verifies it.
-	return add_query_arg(
-		array(
-			'order_id' => rawurlencode( (string) $order_ref ),
-			'_wpnonce' => wp_create_nonce( 'ayudawp_euw_prefill_' . $order_ref ),
-		),
-		wc_get_account_endpoint_url( 'withdrawal' )
+	$args = array(
+		'order_id' => rawurlencode( (string) $order_ref ),
+		'_wpnonce' => wp_create_nonce( 'ayudawp_euw_prefill_' . $order_ref ),
 	);
+
+	// Which rejected request is being contested, checked again against the
+	// account and the order when the form reads it (ayudawp_euw_get_prefill_extras()).
+	if ( ! empty( $extra['contest'] ) ) {
+		$args['contest'] = absint( $extra['contest'] );
+	}
+
+	if ( isset( $extra['scope'] ) && 'partial' === $extra['scope'] ) {
+		$args['scope'] = 'partial';
+	}
+
+	// Straight to the form: below the list of requests it was a scroll away.
+	return add_query_arg( $args, wc_get_account_endpoint_url( 'withdrawal' ) ) . '#ayudawp-euw-form';
 }
 
 /**
@@ -1534,10 +1798,12 @@ function ayudawp_euw_show_account_status() {
  *
  * Deliberately not the wording of the admin column. On the customer's orders
  * table the order status cell of the same row can already read "Completed"
- * (delivered) while the withdrawal is completed too (refunded), and the two
- * meanings side by side read as a contradiction, so the refund is named after
- * what the customer gets back. "Not accepted" over "Rejected" for the same
- * reason: it is a decision the customer may still contest, not a verdict.
+ * (delivered) while the withdrawal is completed too, and the two meanings side
+ * by side read as a contradiction, so the last step reads "Processed". Not
+ * "Refund issued": marking a request as completed refunds nothing, and the
+ * plugin cannot know whether the shop has refunded the order. "Not accepted"
+ * over "Rejected" for the same reason as "Processed": it is a decision the
+ * customer may still contest, not a verdict.
  *
  * @param string $status Stored status.
  * @return string Translated label.
@@ -1545,10 +1811,10 @@ function ayudawp_euw_show_account_status() {
 function ayudawp_euw_customer_status_label( $status ) {
 
 	$labels = array(
-		'pending'   => __( 'Submitted', 'eu-withdrawal-compliance' ),
-		'accepted'  => __( 'Accepted', 'eu-withdrawal-compliance' ),
-		'rejected'  => __( 'Not accepted', 'eu-withdrawal-compliance' ),
-		'completed' => __( 'Refund issued', 'eu-withdrawal-compliance' ),
+		'pending'   => _x( 'Submitted', 'withdrawal request status shown to the customer', 'eu-withdrawal-compliance' ),
+		'accepted'  => _x( 'Accepted', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'rejected'  => _x( 'Not accepted', 'withdrawal request status shown to the customer', 'eu-withdrawal-compliance' ),
+		'completed' => _x( 'Processed', 'withdrawal request status shown to the customer', 'eu-withdrawal-compliance' ),
 	);
 
 	return isset( $labels[ $status ] ) ? $labels[ $status ] : $labels['pending'];
@@ -1629,6 +1895,44 @@ function ayudawp_euw_get_prefill_order_id() {
 	}
 
 	return $order_id;
+}
+
+/**
+ * The extras of a signed pre-fill link, once its nonce is checked again.
+ *
+ * @param string $order_ref Order reference the link was signed for.
+ * @return array 'contest' and 'scope' when they apply; empty otherwise.
+ */
+function ayudawp_euw_get_prefill_extras( $order_ref ) {
+
+	if ( '' === (string) $order_ref || ! isset( $_GET['_wpnonce'] ) ) {
+		return array();
+	}
+
+	$nonce = sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) );
+
+	if ( ! wp_verify_nonce( $nonce, 'ayudawp_euw_prefill_' . $order_ref ) ) {
+		return array();
+	}
+
+	$order    = function_exists( 'ayudawp_euw_resolve_wc_order' ) ? ayudawp_euw_resolve_wc_order( $order_ref ) : false;
+	$order_id = ( $order && method_exists( $order, 'get_id' ) ) ? absint( $order->get_id() ) : 0;
+	$extras   = array();
+
+	if ( $order_id && isset( $_GET['contest'] ) ) {
+		$contested = ayudawp_euw_get_contestable_request( absint( wp_unslash( $_GET['contest'] ) ), $order_id );
+
+		if ( ! empty( $contested ) ) {
+			$extras['contest'] = $contested['id'];
+			$extras['scope']   = $contested['scope'];
+		}
+	}
+
+	if ( empty( $extras ) && isset( $_GET['scope'] ) && 'partial' === sanitize_key( wp_unslash( $_GET['scope'] ) ) ) {
+		$extras['scope'] = 'partial';
+	}
+
+	return $extras;
 }
 
 /**
@@ -2004,10 +2308,10 @@ function ayudawp_euw_orders_column_html( $wc_order_id ) {
 	$status = $status ? $status : 'pending';
 
 	$labels = array(
-		'pending'   => __( 'Pending', 'eu-withdrawal-compliance' ),
-		'accepted'  => __( 'Accepted', 'eu-withdrawal-compliance' ),
-		'rejected'  => __( 'Rejected', 'eu-withdrawal-compliance' ),
-		'completed' => __( 'Completed', 'eu-withdrawal-compliance' ),
+		'pending'   => _x( 'Pending', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'accepted'  => _x( 'Accepted', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'rejected'  => _x( 'Rejected', 'withdrawal request status', 'eu-withdrawal-compliance' ),
+		'completed' => _x( 'Completed', 'withdrawal request status', 'eu-withdrawal-compliance' ),
 	);
 
 	$label    = isset( $labels[ $status ] ) ? $labels[ $status ] : $labels['pending'];

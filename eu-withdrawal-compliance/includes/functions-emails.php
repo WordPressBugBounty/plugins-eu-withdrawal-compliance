@@ -21,9 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 function ayudawp_euw_status_email_defaults() {
 
 	return array(
-		'accepted'  => __( 'We have accepted your withdrawal request. We will proceed with the refund according to the legal deadline.', 'eu-withdrawal-compliance' ),
+		'accepted'  => __( 'We have accepted your withdrawal request. If a refund is due, we will make it within the legal deadline.', 'eu-withdrawal-compliance' ),
 		'rejected'  => __( 'We have reviewed your withdrawal request and unfortunately we cannot accept it.', 'eu-withdrawal-compliance' ),
-		'completed' => __( 'Your withdrawal has been processed and the refund issued. The funds may take a few business days to appear in your account.', 'eu-withdrawal-compliance' ),
+		'completed' => __( 'We have finished processing your withdrawal request.', 'eu-withdrawal-compliance' ),
 	);
 }
 
@@ -346,7 +346,7 @@ function ayudawp_euw_receipt_email_data( $email, $name, $order, $scope, $receipt
 		'request_id'        => (int) $request_id,
 		'name'              => ayudawp_euw_email_text( $name ),
 		'order'             => ayudawp_euw_email_text( $order ),
-		'date'              => ( '' !== $date ) ? ayudawp_euw_email_text( $date ) : '',
+		'date'              => ( '' !== $date ) ? ayudawp_euw_email_text( ayudawp_euw_format_order_date( $date ) ) : '',
 		'scope_label'       => ( 'partial' === $scope )
 			? __( 'Partial withdrawal (specific products only)', 'eu-withdrawal-compliance' )
 			: __( 'Full withdrawal', 'eu-withdrawal-compliance' ),
@@ -586,6 +586,18 @@ function ayudawp_euw_admin_email_data( $post_id, $name, $email, $order, $scope, 
 		}
 	}
 
+	$company      = (string) get_post_meta( $post_id, '_ayudawp_euw_billing_company', true );
+	$company_info = array();
+
+	if ( '' !== $company ) {
+		$company_info = array(
+			__( 'Company in billing', 'eu-withdrawal-compliance' ),
+			/* translators: %s: company name in the billing address of the order. */
+			sprintf( __( 'The order\'s billing address has a company: %s.', 'eu-withdrawal-compliance' ), ayudawp_euw_email_text( $company ) ),
+			__( 'For your information only. It does not block the request, and the customer does not see it.', 'eu-withdrawal-compliance' ),
+		);
+	}
+
 	$late = array();
 
 	if ( $deadline_ts && time() > $deadline_ts ) {
@@ -622,6 +634,7 @@ function ayudawp_euw_admin_email_data( $post_id, $name, $email, $order, $scope, 
 		'is_unverified' => ( '' !== $unverified_key ),
 		'excluded'      => $excluded,
 		'late'          => $late,
+		'company'       => $company_info,
 		'edit_link'     => $edit_link,
 		'raw'           => array(
 			'post_id' => (int) $post_id,
@@ -677,6 +690,14 @@ function ayudawp_euw_admin_plain_lines( $d ) {
 		$lines[] = '';
 
 		foreach ( $d['late'] as $line ) {
+			$lines[] = $line;
+		}
+	}
+
+	if ( ! empty( $d['company'] ) ) {
+		$lines[] = '';
+
+		foreach ( $d['company'] as $line ) {
 			$lines[] = $line;
 		}
 	}
@@ -913,7 +934,7 @@ function ayudawp_euw_send_status_email( $email, $name, $order, $status, $comment
 		),
 		'completed' => sprintf(
 			/* translators: %s: site name. */
-			__( '[%s] Your withdrawal has been completed', 'eu-withdrawal-compliance' ),
+			__( '[%s] Your withdrawal request has been processed', 'eu-withdrawal-compliance' ),
 			$site_name
 		),
 	);
