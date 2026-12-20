@@ -88,7 +88,9 @@ function ayudawp_euw_get_accepted_consents( $order ) {
  *
  * @param WC_Order|mixed $order Order.
  * @return array<int, array> Each with type, label, given (bool), text, timestamp
- *                           (as stored), products, ip, forwarded and ua.
+ *                           (as stored), products, ip, forwarded, ua and where
+ *                           ('order_pay' for the order payment page, empty for
+ *                           the checkout).
  */
 function ayudawp_euw_get_order_consent_records( $order ) {
 
@@ -126,6 +128,7 @@ function ayudawp_euw_get_order_consent_records( $order ) {
 			'ip'        => (string) $order->get_meta( $prefix . 'ip', true ),
 			'forwarded' => (string) $order->get_meta( $prefix . 'ip_forwarded', true ),
 			'ua'        => (string) $order->get_meta( $prefix . 'ua', true ),
+			'where'     => (string) $order->get_meta( $prefix . 'where', true ),
 		);
 	}
 

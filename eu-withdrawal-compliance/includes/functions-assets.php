@@ -330,7 +330,8 @@ function ayudawp_euw_enqueue_guarantee_styles() {
  * Loaded only on the checkout form (not on the order received or order pay
  * screens, which have no order review refresh) and only when at least one
  * consent applies, because WooCommerce re-renders the order review by AJAX and
- * the script puts back what the customer had ticked.
+ * the script puts back what the customer had ticked. The order pay screen gets
+ * only the style (ayudawp_euw_enqueue_order_pay_consent_style()).
  */
 function ayudawp_euw_enqueue_checkout_consent_assets() {
 
@@ -360,9 +361,6 @@ function ayudawp_euw_enqueue_checkout_consent_assets() {
 	// note of Type B): too little for a stylesheet of their own.
 	wp_register_style( 'ayudawp-euw-checkout-consent', false, array(), AYUDAWP_EUW_VERSION );
 	wp_enqueue_style( 'ayudawp-euw-checkout-consent' );
-	wp_add_inline_style(
-		'ayudawp-euw-checkout-consent',
-		'.ayudawp-euw-checkout-consent .ayudawp-euw-checkout-consent__products,.ayudawp-euw-checkout-consent .ayudawp-euw-checkout-consent__note{display:block;margin-top:.3em;font-size:.9em;opacity:.85}'
-	);
+	wp_add_inline_style( 'ayudawp-euw-checkout-consent', ayudawp_euw_consent_inline_css() );
 }
 add_action( 'wp_enqueue_scripts', 'ayudawp_euw_enqueue_checkout_consent_assets' );

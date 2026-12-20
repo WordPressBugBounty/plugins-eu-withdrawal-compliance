@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.1
+Stable tag: 2.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ The official notice ships bundled in the 24 EU languages and is shown unedited, 
 * **Two-step confirmation (Art. 11a(3))**: the form leads to a review screen with a read-only summary and a "Confirm withdrawal" button, and the request is registered only when that button is pressed. Held server-side in a single-use token, so it works without JavaScript.
 * **Durable-medium acknowledgement (Art. 11a(4))**: the confirmation email reproduces the full declaration and the exact date and time of submission, with a **verifiable SHA-256 receipt hash** recomputable from the stored fields if a dispute arises.
 * **Annex I.B model withdrawal form** generated from your shop data, collapsible below the public form and printable from the same URL. Meets the information obligation of Art. 6(1)(h), which the new directive does not replace.
-* **Two consent checkboxes at the WooCommerce checkout**: the mandatory one for digital content (Art. 16(m)), which blocks the order until accepted, and the optional one for services started inside the 14-day window (Art. 14(3)), which enables pro-rated billing. Both are persisted on the order with the exact text shown, accepted or declined, timestamp, IP and user agent, and **confirmed to the customer** in the order emails and on the order screen of My Account, as Art. 8(7) requires.
+* **Two consent checkboxes at the WooCommerce checkout**: the mandatory one for digital content (Art. 16(m)), which blocks the order until accepted, and the optional one for services started inside the 14-day window (Art. 14(3)), which enables pro-rated billing. Orders that skip the checkout, such as those placed by AI agents through WooCommerce UCP, get them on the order payment page. Both are persisted on the order with the exact text shown, accepted or declined, timestamp, IP and user agent, and **confirmed to the customer** in the order emails and on the order screen of My Account, as Art. 8(7) requires.
 * **One "Withdrawal status" dropdown per product and per category**, with four options, driving the Article 16 exclusion and the matching checkout consent at once, with full subcategory inheritance. Competing plugins gate this behind a paid tier.
 * **Configurable notice on excluded products**, between price and add-to-cart, with its own title and body per type of exception.
 * **Native GDPR integration**: Privacy Policy snippet, personal-data exporter and eraser, all keyed on the customer email.
@@ -208,7 +208,9 @@ The plugin injects them when the cart holds products flagged for them:
 * **Type A (mandatory, Art. 16(m))**, digital content. The customer must accept it to complete the order; without it recorded, they keep the 14-day right even after accessing the content.
 * **Type B (optional, Art. 14(3))**, services started inside the window. Accepted, it lets you charge a pro-rated amount if they withdraw later. Without it, an early withdrawal means a full refund.
 
-Each flag is set per product or per category, with subcategory inheritance. The exact text shown, the accepted or declined state, the timestamp, the IP and the user agent are persisted on the order as proof, and surfaced in the metabox of each request.
+Each flag is set per product or per category, with subcategory inheritance.
+
+Some orders are paid without going through the checkout: those placed by an AI agent through WooCommerce UCP, and those created in the admin and sent to the customer. The order payment page asks for the missing consents before payment, and never twice. Paying the order through the Store API, without that page, skips them, as the block checkout does: no consent is recorded and the customer keeps the right of withdrawal. The exact text shown, the accepted or declined state, the timestamp, the IP and the user agent are persisted on the order as proof, and surfaced in the metabox of each request.
 
 The customer gets the accepted text back, with its date and time, in the order emails (on hold, processing, completed and invoice) and on the order screen of My Account. That confirmation is part of the exception: without it, a customer who withdraws owes nothing for the digital content. Both can be switched off and their text edited under **EU Compliance → Settings → Exceptions (Art. 16)**.
 
@@ -340,54 +342,18 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 
 == Changelog ==
 
-= 2.5.1 =
-Fixes from a full test report. Digital content stays excluded only when the order saved the digital content consent and its supply started. Adding a request to an account now asks for confirmation. A request for part of an order must say which products.
+= 2.6.0 =
+Orders that reach the order payment page without the checkout consents now ask for them there before payment: orders placed by AI agents through WooCommerce UCP, and orders created in the admin.
 
-* Improved: A request for part of an order now has to say which products it covers: the details field is required when the customer chooses specific products only.
-* Improved: The "Withdraw from order" button of an order opens the form directly, with the cursor in the first field to fill in. "Contest the rejection" does the same and the form says which request is contested and when it was rejected, asks why the customer disagrees, and the request screen links the shop to the rejected request. If a newer request for that order is already waiting, the button takes the customer to it instead.
-* Improved: After a partial withdrawal is accepted or processed, My account offers to withdraw from the other products of that order.
-* Improved: My account shows one line per status ("Accepted on", "Not accepted on", "Processed on") and keeps the paragraphs of the last note from the shop.
-* Improved: The request screen shows the last reply sent to the customer, and before accepting an unverified request it explains what happens and where the decision will be emailed.
-* Improved: Requests sent after the approximate withdrawal period get a "Check deadline" mark in the list and on the request screen, with the date the period ended and the date it was counted from. The mark is saved when the request is sent and never blocks it.
-* Improved: Requests whose order has a company in the billing address get a "Company in billing" mark in the list, on the request screen and in the email to the shop. It is for the shop only: the customer never sees it and it never blocks the request.
-* Improved: The checkout says which products each consent applies to, and the order keeps that list. It is shown in the consent confirmation of the emails and My account, and on the request screen.
-* Improved: New "Withdrawal consent" box on the WooCommerce order screen, under the items, with the checkout consents of that order: what they cover, whether they were given, when, and the exact text shown to the customer.
-* Improved: Optional note under the service consent when it is not mandatory, to tell the customer what happens if they do not tick it. It is off by default and its text can be edited. The setting that makes that consent mandatory now explains its legal risk.
-* Improved: The product editor warns when a product classified as digital content is not marked as Virtual, because content supplied on a tangible medium keeps the right of withdrawal. It only warns and changes nothing.
-* Improved: Opening the link that adds a request sent without logging in to an account no longer adds it. A screen shows the request and the account it would go to, warns when the request was sent from another email address, and only its button adds it.
-* Improved: Every settings field with a default text has a "Restore default text" button, which empties the field so the default text is used again in the language of each reader.
-* Improved: The PDF of the legal guarantee notice is attached to order emails with a translatable file name.
-* Improved: Dates follow the date format, the time format and the time zone of the site.
-* Improved: The status labels and the consent state have a translation context, so each can be translated on its own. The consent state "Declined" is now "Not given".
-* Fix: Marking a request as completed told the customer that a refund had been issued, and changing the status never refunds anything. The status is now "Processed" for the customer, the default texts of the accepted and completed emails no longer say a refund was made, and the settings say that refunds are made from the order in WooCommerce.
-* Fix: The digital content exception (Art. 16(m) of Directive 2011/83/EU) now applies to an order line only when the order saved the digital content consent and the supply has started: for a downloadable product, once a file of that line was downloaded. Until now the product classification was enough, so orders without that consent (the block checkout, orders created by hand or by another application, orders placed before the consents existed) or with files never downloaded lost the withdrawal button and notices for those products. Those lines now count as regular products. Content without downloads (courses, memberships) still counts as started when the order has the consent, and the `ayudawp_euw_digital_delivery_started` filter can decide otherwise.
-* Fix: A comment saved without changing the status was lost without a word. It is now kept in the field, and the screen says that it was not sent or saved.
-* Fix: The notice of an unverified request showed the internal ID of the matching order instead of its order number.
-* Fix: My account linked the order of a request even when the order belonged to another customer, which led to an error page. It now links only the orders the customer can open.
-* Fix: After a validation error, the form forgot which rejected request the customer was contesting.
-* Fix: Two requests for the same order sent within the same second could be listed in the wrong order in My account.
-
-= 2.5.0 =
-Order emails and My account now confirm the checkout consents the customer accepted, with date and time, as EU law requires. With WooCommerce, the plugin emails use your shop email design. Review your consent text for services if you customised it.
-
-* New: The order emails for the customer (on hold, processing, completed and invoice) now confirm the checkout consents they accepted: the exact text they ticked, with the date and time, for digital content and for a service started within the withdrawal period. Art. 8(7) of Directive 2011/83/EU requires this confirmation on a durable medium, and without it a customer who withdraws owes nothing for the digital content. Declined consents are not shown, and the emails to the shop never carry it. The list of emails can be changed with the `ayudawp_euw_consent_email_ids` filter.
-* New: The same confirmation on the order screen of My account and on the order received page, with the classic and the block checkout.
-* New: With WooCommerce, the three emails of the plugin (acknowledgement of receipt, status change and the notice of a new request to the shop) are WooCommerce emails. They use the design of your shop emails and are listed in WooCommerce > Settings > Emails, where you can change their subject, heading, additional content and format (HTML or plain text), and their templates can be overridden from the theme, in `woocommerce/emails/`. They have no switch to turn them off, and when no sender is set in the plugin they go out with the sender of your WooCommerce emails. Without WooCommerce they are still sent in plain text, as before.
-* New: A request sent without logging in can be added to a customer account. The acknowledgement of receipt carries a link that adds it to the account of whoever opens it after logging in, so it can be followed from My account. The link works once and expires after 30 days (`ayudawp_euw_claim_ttl` filter). It is only sent when My account shows the requests to the customer.
-* New: "Withdrawal notice in WooCommerce emails" setting, in Orders and deadline, to choose between the full notice (heading, text and button) and a minimal one (one paragraph with a text link).
-* Improved: New default text for the consent to start a service within the withdrawal period. It now also says that the right of withdrawal is lost once the service has been fully provided, as the Directive asks since the Omnibus reform (Arts. 8(8) and 16(a); Arts. 98.8 and 103.a TRLGDCU in Spain), and it cites Art. 14(3) and Art. 108.4 TRLGDCU for the proportionate payment. If you saved your own text, it is kept as it is: review it, above all if it cites Art. 108.3 TRLGDCU, which is about digital content.
-* Improved: The plugin texts cited Art. 14(4)(a) of the Directive for the proportionate payment of a service started within the withdrawal period. They now cite Art. 14(3), the article that sets that payment. Art. 14(4)(a) is the case in which the customer pays nothing.
-* Improved: With WooCommerce, the `ayudawp_euw_email_subject` filter receives the subject set in WooCommerce > Settings > Emails, with its placeholders already replaced, and what it returns is the final subject.
-* Improved: With WooCommerce and the HTML format, the notice of a new request to the shop is built from its template, so the `ayudawp_euw_admin_email_lines` filter only changes the plain-text version. To change the HTML one, override the template.
-* Fix: The "Try again" button of the order notes clean-up notice now restarts the clean-up only when the clean-up has really given up.
-* Fix: On a network, uninstalling the plugin now removes the scheduled events of the order notes clean-up from every site, not only from the main one.
+* New: The order payment page now asks for the digital content consent (Art. 16(m)) and the early service consent (Art. 14(3)) when the order reaches it without them. That is how orders placed by an AI agent through UCP (WooCommerce 11.4) are paid: the agent creates the order and the customer pays it on that page, without going through the checkout, so until now they were paid with no consent and their digital content kept the right of withdrawal. Orders created in the admin and sent to the customer to pay are asked too, so a customer paying one with digital content now has to tick the consent first. The consents are recorded with the same proof as at the checkout, confirmed in the order emails and My account, and marked as given on the order payment page in the order and request screens. An order that already recorded them at the checkout, such as a failed payment paid again, is not asked twice. An order paid through the Store API without that page, as a headless store does, is not asked, as with the block checkout: no consent is recorded and the customer keeps the right of withdrawal.
+* New: On the order payment page, the `ayudawp_euw_consent_applies` and `ayudawp_euw_consent_is_required` filters receive the order as a third argument and the default answer comes from the order lines, not from the cart. At the checkout that argument is null.
 
 For older changelog entries, please check the [changelog.txt](https://plugins.svn.wordpress.org/eu-withdrawal-compliance/trunk/changelog.txt) file
 
 == Upgrade Notice ==
 
-= 2.5.1 =
-Fixes from a full test report. Digital content stays excluded only when the order saved the digital content consent and its supply started. Adding a request to an account now asks for confirmation. A request for part of an order must say which products.
+= 2.6.0 =
+Orders that reach the order payment page without the checkout consents now ask for them there before payment: orders placed by AI agents through WooCommerce UCP, and orders created in the admin.
 
 == Support ==
 

@@ -503,6 +503,12 @@ function ayudawp_euw_render_metabox_checkout_consents( $post_id ) {
 					<th scope="row"><?php esc_html_e( 'Status', 'eu-withdrawal-compliance' ); ?></th>
 					<td><?php echo esc_html( $accepted_label ); ?></td>
 				</tr>
+				<?php if ( 'order_pay' === (string) $order->get_meta( '_ayudawp_euw_consent_' . $type . '_where' ) ) : ?>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Where', 'eu-withdrawal-compliance' ); ?></th>
+						<td><?php esc_html_e( 'On the order payment page', 'eu-withdrawal-compliance' ); ?></td>
+					</tr>
+				<?php endif; ?>
 				<?php
 				$covers = $order->get_meta( '_ayudawp_euw_consent_' . $type . '_products', true );
 
@@ -952,6 +958,10 @@ function ayudawp_euw_render_order_consent_box( $post_or_order ) {
 								? _x( 'Given', 'checkout consent state', 'eu-withdrawal-compliance' )
 								: _x( 'Not given', 'checkout consent state', 'eu-withdrawal-compliance' )
 						);
+
+						if ( 'order_pay' === $record['where'] ) {
+							echo '<br><span class="description">' . esc_html__( 'On the order payment page', 'eu-withdrawal-compliance' ) . '</span>';
+						}
 						?>
 					</td>
 					<td><?php echo esc_html( '' !== $record['timestamp'] ? ayudawp_euw_format_datetime( $record['timestamp'] ) : '—' ); ?></td>

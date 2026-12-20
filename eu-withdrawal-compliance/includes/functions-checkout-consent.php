@@ -74,11 +74,12 @@ function ayudawp_euw_consent_b_note_default_text() {
  *
  * Only for an optional checkbox: a mandatory one leaves no choice to explain.
  *
+ * @param WC_Order|null $order The order being paid on the order payment page; null at the checkout.
  * @return string Plain text, not escaped.
  */
-function ayudawp_euw_consent_b_note() {
+function ayudawp_euw_consent_b_note( $order = null ) {
 
-	if ( 'yes' !== get_option( 'ayudawp_euw_consent_b_note_enabled', 'no' ) || ayudawp_euw_consent_is_required( 'b' ) ) {
+	if ( 'yes' !== get_option( 'ayudawp_euw_consent_b_note_enabled', 'no' ) || ayudawp_euw_consent_is_required( 'b', $order ) ) {
 		return '';
 	}
 
@@ -185,6 +186,80 @@ function ayudawp_euw_cart_consent_product_names( $type ) {
 	}
 
 	return array_values( $names );
+}
+
+/**
+ * Whether an order holds at least one line requiring a consent type.
+ *
+ * The order twin of ayudawp_euw_cart_requires_consent(), for the order payment
+ * page: there the cart is whatever the customer has now, not what the order
+ * holds.
+ *
+ * @param WC_Order|mixed $order Order.
+ * @param string         $type  Consent type: 'a' or 'b'.
+ * @return bool
+ */
+function ayudawp_euw_order_requires_consent( $order, $type ) {
+
+	return array() !== ayudawp_euw_order_consent_lines( $order, $type );
+}
+
+/**
+ * Names of the products in an order that a consent type covers.
+ *
+ * The order twin of ayudawp_euw_cart_consent_product_names(): the name of each
+ * line as the order keeps it, which is what the order payment page lists.
+ *
+ * @param WC_Order|mixed $order Order.
+ * @param string         $type  Consent type: 'a' or 'b'.
+ * @return array<int, string> Product names, plain text.
+ */
+function ayudawp_euw_order_consent_product_names( $order, $type ) {
+
+	$names = array();
+
+	foreach ( ayudawp_euw_order_consent_lines( $order, $type ) as $item ) {
+
+		$name = trim( wp_strip_all_tags( (string) $item->get_name() ) );
+
+		if ( '' !== $name ) {
+			$names[ $name ] = $name;
+		}
+	}
+
+	return array_values( $names );
+}
+
+/**
+ * The product lines of an order that a consent type covers.
+ *
+ * @param WC_Order|mixed $order Order.
+ * @param string         $type  Consent type: 'a' or 'b'.
+ * @return array<int, WC_Order_Item_Product> Matching lines.
+ */
+function ayudawp_euw_order_consent_lines( $order, $type ) {
+
+	if ( ! is_object( $order ) || ! method_exists( $order, 'get_items' ) ) {
+		return array();
+	}
+
+	$lines = array();
+
+	foreach ( $order->get_items( 'line_item' ) as $item ) {
+
+		if ( ! is_object( $item ) || ! method_exists( $item, 'get_product_id' ) ) {
+			continue;
+		}
+
+		$product_id   = (int) $item->get_product_id();
+		$variation_id = method_exists( $item, 'get_variation_id' ) ? (int) $item->get_variation_id() : 0;
+
+		if ( ayudawp_euw_product_requires_consent( $product_id, $type ) || ( $variation_id && ayudawp_euw_product_requires_consent( $variation_id, $type ) ) ) {
+			$lines[] = $item;
+		}
+	}
+
+	return $lines;
 }
 
 /**
@@ -299,10 +374,17 @@ function ayudawp_euw_consent_applies( $type ) {
 	 * example asking for the digital-content consent only above a given amount,
 	 * or never asking a returning customer twice.
 	 *
-	 * @param bool   $applies Whether the consent applies.
-	 * @param string $type    Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(3)).
+	 * Also asked on the order payment page, for an order that reaches it without
+	 * the consent (created by an AI agent through UCP, or in the admin and sent
+	 * to the customer). There the third argument is the order and the default
+	 * answer is computed from its lines, not from the cart: read the order, not
+	 * WC()->cart. Returning false there pays the order without the consent.
+	 *
+	 * @param bool          $applies Whether the consent applies.
+	 * @param string        $type    Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(3)).
+	 * @param WC_Order|null $order   The order on the order payment page; null at the checkout.
 	 */
-	return (bool) apply_filters( 'ayudawp_euw_consent_applies', $applies, $type );
+	return (bool) apply_filters( 'ayudawp_euw_consent_applies', $applies, $type, null );
 }
 
 /**
@@ -315,10 +397,11 @@ function ayudawp_euw_consent_applies( $type ) {
  * service always starts immediately (live sessions, bookings inside the
  * withdrawal window) can make it a condition of the sale.
  *
- * @param string $type Consent type: 'a' or 'b'.
+ * @param string        $type  Consent type: 'a' or 'b'.
+ * @param WC_Order|null $order The order being paid on the order payment page; null at the checkout.
  * @return bool
  */
-function ayudawp_euw_consent_is_required( $type ) {
+function ayudawp_euw_consent_is_required( $type, $order = null ) {
 
 	$required = ( 'a' === $type )
 		? true
@@ -327,10 +410,11 @@ function ayudawp_euw_consent_is_required( $type ) {
 	/**
 	 * Filters whether a checkout consent is mandatory.
 	 *
-	 * @param bool   $required Whether the consent must be accepted.
-	 * @param string $type     Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(3)).
+	 * @param bool          $required Whether the consent must be accepted.
+	 * @param string        $type     Consent type: 'a' (Art. 16(m)) or 'b' (Art. 14(3)).
+	 * @param WC_Order|null $order    The order on the order payment page; null at the checkout.
 	 */
-	return (bool) apply_filters( 'ayudawp_euw_consent_is_required', $required, $type );
+	return (bool) apply_filters( 'ayudawp_euw_consent_is_required', $required, $type, $order instanceof WC_Order ? $order : null );
 }
 
 /**
@@ -402,13 +486,35 @@ function ayudawp_euw_checkout_render_consent_fields() {
 
 	$rendered = true;
 
+	$rows = array();
+
+	foreach ( $types as $type ) {
+		$rows[ $type ] = array(
+			'required' => ayudawp_euw_consent_is_required( $type ),
+			'products' => ayudawp_euw_cart_consent_product_names( $type ),
+			'note'     => ( 'b' === $type ) ? ayudawp_euw_consent_b_note() : '',
+			'ticked'   => false,
+		);
+	}
+
+	ayudawp_euw_render_consent_checkboxes( $rows );
+}
+
+/**
+ * Print the consent checkboxes, at the checkout or on the order payment page.
+ *
+ * @param array<string, array{required: bool, products: array, note: string, ticked: bool}> $rows
+ *        One row per consent type that applies ('a', 'b'), in that order.
+ */
+function ayudawp_euw_render_consent_checkboxes( $rows ) {
+
 	$allowed_html = ayudawp_euw_consent_allowed_html();
 
 	echo '<div class="ayudawp-euw-checkout-consents">';
 
-	foreach ( $types as $type ) {
+	foreach ( $rows as $type => $row ) {
 
-		$required = ayudawp_euw_consent_is_required( $type );
+		$required = ! empty( $row['required'] );
 		$field_id = 'ayudawp_euw_consent_' . $type;
 
 		$classes = array( 'form-row', 'form-row-wide', 'ayudawp-euw-checkout-consent', 'ayudawp-euw-checkout-consent--' . $type );
@@ -424,7 +530,7 @@ function ayudawp_euw_checkout_render_consent_fields() {
 					name="<?php echo esc_attr( $field_id ); ?>"
 					value="1"
 					class="input-checkbox"
-					<?php echo esc_attr( $required ? 'required' : '' ); ?>>
+					<?php echo esc_attr( $required ? 'required' : '' ); ?><?php checked( ! empty( $row['ticked'] ) ); ?>>
 				<span class="ayudawp-euw-checkout-consent__text">
 					<?php echo wp_kses( ayudawp_euw_get_consent_text( $type ), $allowed_html ); ?>
 					<?php if ( $required ) : ?>
@@ -435,14 +541,14 @@ function ayudawp_euw_checkout_render_consent_fields() {
 			<?php
 			// Product names are written by whoever manages the shop, and this
 			// panel is printed by a shortcode or a block: text, with inert brackets.
-			$products_line = ayudawp_euw_consent_products_line( ayudawp_euw_cart_consent_product_names( $type ) );
+			$products_line = ayudawp_euw_consent_products_line( isset( $row['products'] ) ? $row['products'] : array() );
 
 			if ( '' !== $products_line ) :
 				?>
 				<span class="ayudawp-euw-checkout-consent__products"><?php echo esc_html( ayudawp_euw_inert_brackets( $products_line ) ); ?></span>
 			<?php endif; ?>
 			<?php
-			$note = ( 'b' === $type ) ? ayudawp_euw_consent_b_note() : '';
+			$note = isset( $row['note'] ) ? (string) $row['note'] : '';
 
 			if ( '' !== $note ) :
 				?>
@@ -562,12 +668,7 @@ function ayudawp_euw_checkout_save_consents( $order, $data ) { // phpcs:ignore G
 		return;
 	}
 
-	$timestamp = gmdate( 'c' );
-	$ip        = function_exists( 'ayudawp_euw_get_user_ip' ) ? ayudawp_euw_get_user_ip() : '';
-	$forwarded = function_exists( 'ayudawp_euw_get_forwarded_ip' ) ? ayudawp_euw_get_forwarded_ip() : '';
-	$ua        = isset( $_SERVER['HTTP_USER_AGENT'] )
-		? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) )
-		: '';
+	$context = ayudawp_euw_consent_request_context();
 
 	$types = array( 'a', 'b' );
 
@@ -577,21 +678,80 @@ function ayudawp_euw_checkout_save_consents( $order, $data ) { // phpcs:ignore G
 			continue;
 		}
 
-		$accepted = ! empty( $_POST[ 'ayudawp_euw_consent_' . $type ] ) ? 'yes' : 'no'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verified the checkout nonce earlier in the request lifecycle.
+		$accepted = ! empty( $_POST[ 'ayudawp_euw_consent_' . $type ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verified the checkout nonce earlier in the request lifecycle.
 
-		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_accepted', $accepted );
-		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_text', ayudawp_euw_get_consent_text( $type ) );
-		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_products', ayudawp_euw_cart_consent_product_names( $type ) );
-		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_timestamp', $timestamp );
-		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ip', $ip );
-
-		if ( '' !== $forwarded ) {
-			$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ip_forwarded', $forwarded );
-		}
-		$order->update_meta_data( '_ayudawp_euw_consent_' . $type . '_ua', $ua );
+		ayudawp_euw_write_consent_record( $order, $type, $accepted, ayudawp_euw_cart_consent_product_names( $type ), $context );
 	}
 
 	$order->save();
 }
 add_action( 'woocommerce_checkout_create_order', 'ayudawp_euw_checkout_save_consents', 10, 2 );
+
+/**
+ * When and from where the current request gives its consents.
+ *
+ * Read once per request, so both consents of one order carry the same moment.
+ * The IP comes from the plugin's resolver (the connection address, with the
+ * address a proxy header declares kept apart and never trusted), and the user
+ * agent is stored as proof only, never to decide anything.
+ *
+ * @return array{timestamp: string, ip: string, forwarded: string, ua: string}
+ */
+function ayudawp_euw_consent_request_context() {
+
+	return array(
+		'timestamp' => gmdate( 'c' ),
+		'ip'        => function_exists( 'ayudawp_euw_get_user_ip' ) ? ayudawp_euw_get_user_ip() : '',
+		'forwarded' => function_exists( 'ayudawp_euw_get_forwarded_ip' ) ? ayudawp_euw_get_forwarded_ip() : '',
+		'ua'        => isset( $_SERVER['HTTP_USER_AGENT'] )
+			? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) )
+			: '',
+	);
+}
+
+/**
+ * Write the record of one consent on an order, without saving it.
+ *
+ * The same keys whether the consent was given at the checkout or on the order
+ * payment page, so the emails, My account, the admin screens and the digital
+ * content exception read both alike. Only a consent given on the order payment
+ * page adds where it was given; a record without it comes from the checkout.
+ *
+ * @param WC_Order $order    Order.
+ * @param string   $type     Consent type: 'a' or 'b'.
+ * @param bool     $accepted Whether the box was ticked.
+ * @param array    $products Names of the products it covers, plain text.
+ * @param array    $context  From ayudawp_euw_consent_request_context().
+ * @param string   $where    Empty at the checkout, 'order_pay' on the order payment page.
+ */
+function ayudawp_euw_write_consent_record( $order, $type, $accepted, $products, $context, $where = '' ) {
+
+	$prefix = '_ayudawp_euw_consent_' . $type . '_';
+
+	$order->update_meta_data( $prefix . 'accepted', $accepted ? 'yes' : 'no' );
+	$order->update_meta_data( $prefix . 'text', ayudawp_euw_get_consent_text( $type ) );
+	$order->update_meta_data( $prefix . 'products', array_values( (array) $products ) );
+	$order->update_meta_data( $prefix . 'timestamp', $context['timestamp'] );
+	$order->update_meta_data( $prefix . 'ip', $context['ip'] );
+
+	if ( '' !== $context['forwarded'] ) {
+		$order->update_meta_data( $prefix . 'ip_forwarded', $context['forwarded'] );
+	}
+	$order->update_meta_data( $prefix . 'ua', $context['ua'] );
+
+	if ( '' !== $where ) {
+		$order->update_meta_data( $prefix . 'where', $where );
+	}
+}
+
+/**
+ * The style of the two lines under a checkbox (the products it covers and the
+ * optional note of Type B): too little for a stylesheet of their own.
+ *
+ * @return string CSS.
+ */
+function ayudawp_euw_consent_inline_css() {
+
+	return '.ayudawp-euw-checkout-consent .ayudawp-euw-checkout-consent__products,.ayudawp-euw-checkout-consent .ayudawp-euw-checkout-consent__note{display:block;margin-top:.3em;font-size:.9em;opacity:.85}';
+}
 
