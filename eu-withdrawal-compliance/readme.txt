@@ -4,7 +4,7 @@ Tags: woocommerce, withdrawal, consumer-rights, legal-guarantee, garan
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 2.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,7 +43,7 @@ The official notice ships bundled in the 24 EU languages and is shown unedited, 
 * **Automatic verification of the order and email pair**, gated by the configured statuses. The 14-day deadline is an advisory flag for you, not an automatic rejection, because for goods the period runs from delivery. Basis and grace days configurable, with an optional strict mode.
 * **Optional "Accept unmatched requests"** mode: register what does not match an order as *Unverified* for manual review instead of rejecting it. Off by default.
 * **Order-number compatibility** with Sequential Order Numbers and Custom Order Numbers (Tyche and WPFactory), plus a filter for any other scheme.
-* **"Withdrawal" column** on the orders screen, private order notes at every step, and HPOS compatibility declared.
+* **"Withdrawal" column** on the orders screen, a "Service start" column that says whether to start a service or wait (with the service consent enabled), private order notes at every step, and HPOS compatibility declared.
 
 = In the admin =
 
@@ -193,11 +193,11 @@ With a single **Withdrawal status** dropdown, set per category (**Products → C
 * **Dated services (Art. 16(l))** — accommodation, transport, car rental, catering, leisure: excluded, no consent needed.
 * **Other Article 16 exception** — perishable, custom-made, hygiene-sealed, sealed media: excluded, no consent needed.
 
-A request on an order containing excluded items is flagged for you, never auto-rejected, because a partial withdrawal over the rest of the order can still be valid. An order that only holds excluded products shows neither the withdrawal button nor the notice in its emails, and an order that mixes both names the excluded ones in that notice. Untick **Orders with excluded products** under **Eligible order statuses** if you grant the withdrawal on excluded products too. If the **Excluded products notice** is on, a configurable notice also appears on the product page between price and add-to-cart.
+A request on an order containing excluded items is flagged for you, never auto-rejected, because a partial withdrawal over the rest of the order can still be valid. An order that only holds excluded products shows neither the withdrawal button nor the notice in its emails, and an order that mixes both names the excluded ones in that notice. Untick **Orders with excluded products** under **Eligible order statuses** if you grant the withdrawal on excluded products too. If the **Excluded products notice** is on, a configurable notice also appears on the product page between price and add-to-cart, whole or with its text behind a click.
 
 = The excluded-product notice does not appear with my page builder (Divi, Elementor, Bricks…). What can I do? =
 
-Page builders such as Divi, Elementor, Bricks or ShopLentor render their own single-product template and skip the standard WooCommerce hook (`woocommerce_single_product_summary`) where the plugin injects the excluded-product notice, so it does not appear automatically. Drop the `[ayudawp_withdrawal_excluded_notice]` shortcode into your product layout (most builders have a "Shortcode" element) and the notice will print for the current product whenever that product is flagged as excluded. With no attributes it resolves the product being viewed; pass `id="123"` to target a specific product.
+Page builders such as Divi, Elementor, Bricks or ShopLentor render their own product template and skip the WooCommerce hook the plugin uses (`woocommerce_single_product_summary`). Put the `[ayudawp_withdrawal_excluded_notice]` shortcode in your product layout and the notice shows for every product flagged as excluded, and nothing for the rest. Use `id="123"` for a specific product and `display="details"` to show only the title, with the text behind a click.
 
 With Divi 5 product layouts you do not need it: the notice goes next to the price on its own. A layout that already has the shortcode is left as it is.
 
@@ -205,12 +205,12 @@ With Divi 5 product layouts you do not need it: the notice goes next to the pric
 
 The plugin injects them when the cart holds products flagged for them:
 
-* **Type A (mandatory, Art. 16(m))**, digital content. The customer must accept it to complete the order; without it recorded, they keep the 14-day right even after accessing the content.
-* **Type B (optional, Art. 14(3))**, services started inside the window. Accepted, it lets you charge a pro-rated amount if they withdraw later. Without it, an early withdrawal means a full refund.
+* **Type A (mandatory, Art. 16(m))**, digital content. The customer must accept it to complete the order; without it recorded, they keep the 14-day right even after accessing the content. The right ends when the supply starts: a file is downloaded or, for content without files such as a course, the order is paid.
+* **Type B (optional, Art. 14(3))**, services started inside the window. Accepted, it lets you charge a pro-rated amount if they withdraw later. Without it, an early withdrawal means a full refund. The "Service start" column of the orders list tells you which orders can start and which have to wait.
 
 Each flag is set per product or per category, with subcategory inheritance.
 
-Some orders are paid without going through the checkout: those placed by an AI agent through WooCommerce UCP, and those created in the admin and sent to the customer. The order payment page asks for the missing consents before payment, and never twice. Paying the order through the Store API, without that page, skips them, as the block checkout does: no consent is recorded and the customer keeps the right of withdrawal. The exact text shown, the accepted or declined state, the timestamp, the IP and the user agent are persisted on the order as proof, and surfaced in the metabox of each request.
+Orders paid without going through the checkout (placed by an AI agent through WooCommerce UCP, or created in the admin and sent to the customer) are asked for the missing consents on the order payment page, and never twice. Paying through the Store API without that page skips them, as the block checkout does, and the customer keeps the right of withdrawal. The text shown, the answer, the date, the IP and the user agent are saved on the order as proof.
 
 The customer gets the accepted text back, with its date and time, in the order emails (on hold, processing, completed and invoice) and on the order screen of My Account. That confirmation is part of the exception: without it, a customer who withdraws owes nothing for the digital content. Both can be switched off and their text edited under **EU Compliance → Settings → Exceptions (Art. 16)**.
 
@@ -305,11 +305,31 @@ Yes. From **EU Compliance → Settings → Form and emails** you can set the sen
 
 = Which hooks does the plugin expose for developers? =
 
-23 filters and 4 actions. The withdrawal side: `ayudawp_euw_account_endpoint` (the address of the page in My Account, such as `retractation`; save Settings > Permalinks once), `ayudawp_euw_grace_days` (extra days on the deadline), `ayudawp_euw_allowed_statuses` (order statuses that get the button and the notice), `ayudawp_euw_show_withdrawal` (hide both for specific orders, or bring them back on an order that only holds excluded products), `ayudawp_euw_email_ids` (emails carrying the withdrawal notice), `ayudawp_euw_allow_unverified_order`, `ayudawp_euw_pre_resolve_wc_order` and `ayudawp_euw_resolve_wc_order` (short-circuit or audit the order resolver), `ayudawp_euw_order_number_meta_keys` (meta keys checked when matching a typed order number), `ayudawp_euw_admin_email_lines`, `ayudawp_euw_validation_result` (reject a submission, for a captcha), `ayudawp_euw_form_via_admin_post` (send the form through admin-post.php again), `ayudawp_euw_show_consumer_check` and `ayudawp_euw_legal_conditions_text` (the conditions note on the form, the confirmation screen and the acknowledgement email; an empty string hides it). The checkout consents: `ayudawp_euw_consent_hook`, `ayudawp_euw_consent_hook_priority`, `ayudawp_euw_consent_applies` and `ayudawp_euw_consent_is_required`. The guarantee notice: `ayudawp_euw_guarantee_email_ids`, `ayudawp_euw_guarantee_notice_html`, `ayudawp_euw_guarantee_image_id`, `ayudawp_euw_guarantee_fallback_lang` and `ayudawp_euw_guarantee_language_aliases`.
+Filters and actions. The withdrawal side: `ayudawp_euw_account_endpoint` (the address of the page in My Account, such as `retractation`; save Settings > Permalinks once), `ayudawp_euw_grace_days` (extra days on the deadline), `ayudawp_euw_allowed_statuses` (order statuses that get the button and the notice), `ayudawp_euw_show_withdrawal` (hide both for specific orders, or bring them back on an order that only holds excluded products), `ayudawp_euw_email_ids` (emails carrying the withdrawal notice), `ayudawp_euw_allow_unverified_order`, `ayudawp_euw_pre_resolve_wc_order` and `ayudawp_euw_resolve_wc_order` (short-circuit or audit the order resolver), `ayudawp_euw_order_number_meta_keys` (meta keys checked when matching a typed order number), `ayudawp_euw_admin_email_lines`, `ayudawp_euw_email_subject` (subject of each email the plugin sends), `ayudawp_euw_claim_ttl` (how long the link that adds a request to an account lasts), `ayudawp_euw_validation_result` (reject a submission, for a captcha), `ayudawp_euw_form_via_admin_post` (send the form through admin-post.php again), `ayudawp_euw_show_consumer_check` and `ayudawp_euw_legal_conditions_text` (the conditions note on the form, the confirmation screen and the acknowledgement email; an empty string hides it). The checkout consents: `ayudawp_euw_consent_hook`, `ayudawp_euw_consent_hook_priority`, `ayudawp_euw_consent_applies` and `ayudawp_euw_consent_is_required`, `ayudawp_euw_consent_email_ids` (emails that confirm the consents) and `ayudawp_euw_digital_delivery_started` (whether the supply of a digital product has begun, for a course or membership plugin that knows it). The guarantee notice: `ayudawp_euw_guarantee_email_ids`, `ayudawp_euw_guarantee_notice_html`, `ayudawp_euw_guarantee_image_id`, `ayudawp_euw_guarantee_fallback_lang` and `ayudawp_euw_guarantee_language_aliases`.
 
 Actions: `ayudawp_euw_after_submission` (CPT ID, submission data), `ayudawp_euw_after_status_change` (CPT ID, new status, comment), `ayudawp_euw_after_form` (inside the form wrapper, after `</form>`) and `ayudawp_euw_form_before_submit` (before the submit button, for a captcha or an extra field).
 
-`ayudawp_euw_skip_deadline_check` is kept for back-compat and has no effect: the deadline is advisory and gates nothing.
+= Can I decide in which orders a checkout consent is asked for? =
+
+Yes, with the `ayudawp_euw_consent_applies` filter. Its third argument is the order on the order payment page and null at the checkout, where you read the cart. An order that is not asked keeps the right of withdrawal.
+
+This example asks for the digital content consent only from a total of 10. Save it as `wp-content/mu-plugins/euw-consent-rules.php`:
+
+`
+<?php
+/**
+ * Plugin Name: EU Withdrawal consent rules
+ */
+add_filter( 'ayudawp_euw_consent_applies', function ( $applies, $type, $order ) {
+	if ( ! $applies || 'a' !== $type ) {
+		return $applies;
+	}
+	if ( $order ) {
+		return (float) $order->get_total() >= 10;
+	}
+	return WC()->cart && (float) WC()->cart->get_total( 'edit' ) >= 10;
+}, 10, 3 );
+`
 
 = Is this plugin enough to comply with EU Directive 2023/2673? =
 
@@ -342,6 +362,21 @@ For the prior price, use [Scheduled Sales, Discounts and Omnibus Price History f
 
 == Changelog ==
 
+= 2.6.1 =
+Digital content without files no longer counts as supplied while the order is unpaid. The orders list says when a service can start, the request screen shows the downloads of the order, and the new order email of the shop includes the checkout consents.
+
+* Improved: Digital content without files to download (a course, a membership) now counts as supplied only once the order has been paid. Until then the customer keeps the withdrawal button and the notice in the emails for it. Before, it counted as supplied as soon as the order had the consent. The `ayudawp_euw_digital_delivery_started` filter can still decide otherwise.
+* Improved: The request screen shows, for each digital product of the order, whether its supply has started, how many times it was downloaded and when it was first downloaded.
+* Improved: The new order email of the shop says which checkout consents the customer gave, when, and for which products.
+* Improved: With the service consent enabled, the orders list has a "Service start" column that says whether the customer asked for an early start, whether to wait and until when, or whether the withdrawal period is over. The date counts from the order date plus the grace days and is approximate: it does not take weekends or public holidays into account. The column can be hidden in Screen Options.
+* Improved: When accepting or completing a request, the screen reminds the shop of what it may still have to do in WooCommerce: change or cancel the order, refund the customer, put products back in stock, and remove access to downloads, courses or memberships.
+* Improved: In My account, a customer who comes from the withdrawal button of an order now sees the form first, with the list of previous requests below it.
+* Improved: The notice on excluded products can show only its title, with the text behind a click. The whole notice is still the default, and the `[ayudawp_withdrawal_excluded_notice]` shortcode accepts `display="details"` or `display="full"`.
+* Improved: New "Withdrawal policy link" setting, for shops that want the link of that notice to go to their terms, or to a section of them, instead of the withdrawal page.
+* Improved: The columns of the request list in My account have their own widths and spacing, so they no longer run into each other in themes with their own table styles.
+* Fix: The email to the shop about a request that could not be verified showed the internal ID of the matching order instead of its order number.
+* Fix: Deleting the plugin now also removes the custom titles and texts of the notice on excluded products, which used to stay in the database.
+
 = 2.6.0 =
 Orders that reach the order payment page without the checkout consents now ask for them there before payment: orders placed by AI agents through WooCommerce UCP, and orders created in the admin.
 
@@ -352,8 +387,8 @@ For older changelog entries, please check the [changelog.txt](https://plugins.sv
 
 == Upgrade Notice ==
 
-= 2.6.0 =
-Orders that reach the order payment page without the checkout consents now ask for them there before payment: orders placed by AI agents through WooCommerce UCP, and orders created in the admin.
+= 2.6.1 =
+Digital content without files no longer counts as supplied while the order is unpaid. The orders list says when a service can start, the request screen shows the downloads of the order, and the new order email of the shop includes the checkout consents.
 
 == Support ==
 

@@ -34,6 +34,14 @@ $ayudawp_euw_options = array(
 	'ayudawp_euw_grace_days',
 	// Excluded-products notice.
 	'ayudawp_euw_excluded_notice_enabled',
+	'ayudawp_euw_excluded_notice_display',
+	'ayudawp_euw_policy_url',
+	'ayudawp_euw_excluded_notice_title_art16m_digital',
+	'ayudawp_euw_excluded_notice_body_art16m_digital',
+	'ayudawp_euw_excluded_notice_title_art16l_accommodation',
+	'ayudawp_euw_excluded_notice_body_art16l_accommodation',
+	'ayudawp_euw_excluded_notice_title_art16_other',
+	'ayudawp_euw_excluded_notice_body_art16_other',
 	// Checkout consents.
 	'ayudawp_euw_consent_a_enabled',
 	'ayudawp_euw_consent_a_text',

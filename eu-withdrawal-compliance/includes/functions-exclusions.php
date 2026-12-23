@@ -745,14 +745,43 @@ function ayudawp_euw_digital_item_exclusion_holds( $item ) {
 }
 
 /**
+ * Whether an order has been paid.
+ *
+ * The payment date survives a refund or a cancellation, which change the status
+ * and not the date, so having been paid counts even after that. An order
+ * imported without a payment date still counts when its status says it is paid.
+ * An object with neither method cannot be checked and is taken as paid, which is
+ * what the supply of digital content did before 2.6.1.
+ *
+ * @param object $order WC_Order.
+ * @return bool
+ */
+function ayudawp_euw_order_is_paid( $order ) {
+
+	$can_date   = is_object( $order ) && method_exists( $order, 'get_date_paid' );
+	$can_status = is_object( $order ) && method_exists( $order, 'is_paid' );
+
+	if ( ! $can_date && ! $can_status ) {
+		return true;
+	}
+
+	if ( $can_date && $order->get_date_paid() ) {
+		return true;
+	}
+
+	return $can_status && (bool) $order->is_paid();
+}
+
+/**
  * Whether the supply of a line of digital content has begun.
  *
  * For a downloadable product, WooCommerce records each download, so the supply
  * has begun once the customer downloaded a file of that line. For anything else
  * classified as digital content (a course, a membership, streaming) WooCommerce
  * records nothing, and access is usually given when the order is paid: the
- * default keeps treating it as begun, as up to 2.5.0, and an integration that
- * knows better (a lesson opened, a membership used) answers through the filter.
+ * default is that the supply has begun once the order has been paid
+ * (ayudawp_euw_order_is_paid()), and an integration that knows better (a lesson
+ * opened, a membership used) answers through the filter.
  *
  * @param object $order WC_Order.
  * @param object $item  WC_Order_Item_Product.
@@ -761,10 +790,11 @@ function ayudawp_euw_digital_item_exclusion_holds( $item ) {
 function ayudawp_euw_digital_delivery_started( $order, $item ) {
 
 	$product = method_exists( $item, 'get_product' ) ? $item->get_product() : null;
-	$started = true;
 
 	if ( is_object( $product ) && method_exists( $product, 'is_downloadable' ) && $product->is_downloadable() ) {
 		$started = ayudawp_euw_order_item_was_downloaded( $order, $item );
+	} else {
+		$started = ayudawp_euw_order_is_paid( $order );
 	}
 
 	/**
@@ -776,7 +806,7 @@ function ayudawp_euw_digital_delivery_started( $order, $item ) {
 	 *
 	 * @param bool   $started Whether the supply has begun. For a downloadable
 	 *                        product, whether a file of the line was downloaded;
-	 *                        for anything else, true.
+	 *                        for anything else, whether the order has been paid.
 	 * @param object $item    WC_Order_Item_Product.
 	 * @param object $order   WC_Order.
 	 */
@@ -784,26 +814,28 @@ function ayudawp_euw_digital_delivery_started( $order, $item ) {
 }
 
 /**
- * Whether the customer downloaded any file of an order line.
+ * The download permissions WooCommerce keeps for an order line.
  *
- * Reads the download count WooCommerce keeps on each download permission of the
- * order, for the product and for its variation, which is where the permission
+ * Looks at the product and at its variation, which is where the permission
  * lives when the variation holds the files.
  *
  * @param object $order WC_Order.
  * @param object $item  WC_Order_Item_Product.
- * @return bool
+ * @return array<int, array<string, int>> One entry per permission, with
+ *                                        `permission_id` and `download_count`.
+ *                                        Empty when there are none or the store
+ *                                        is not available.
  */
-function ayudawp_euw_order_item_was_downloaded( $order, $item ) {
+function ayudawp_euw_get_order_item_download_rows( $order, $item ) {
 
 	if ( ! class_exists( 'WC_Data_Store' ) || ! method_exists( $order, 'get_id' ) ) {
-		return false;
+		return array();
 	}
 
 	try {
 		$store = WC_Data_Store::load( 'customer-download' );
 	} catch ( Exception $e ) {
-		return false;
+		return array();
 	}
 
 	$ids = array_filter(
@@ -813,24 +845,188 @@ function ayudawp_euw_order_item_was_downloaded( $order, $item ) {
 		)
 	);
 
+	$list = array();
+
 	foreach ( $ids as $product_id ) {
 
 		$rows = $store->get_downloads(
 			array(
 				'order_id'   => (int) $order->get_id(),
 				'product_id' => $product_id,
-				'return'     => 'download_count',
+				'return'     => 'permission_id,download_count',
 			)
 		);
 
 		foreach ( (array) $rows as $row ) {
-			if ( is_array( $row ) && isset( $row['download_count'] ) && (int) $row['download_count'] > 0 ) {
-				return true;
+
+			if ( ! is_array( $row ) || ! isset( $row['permission_id'], $row['download_count'] ) ) {
+				continue;
 			}
+
+			$list[] = array(
+				'permission_id'  => (int) $row['permission_id'],
+				'download_count' => (int) $row['download_count'],
+			);
+		}
+	}
+
+	return $list;
+}
+
+/**
+ * Whether the customer downloaded any file of an order line.
+ *
+ * Reads the download count WooCommerce keeps on each download permission of the
+ * order (ayudawp_euw_get_order_item_download_rows()).
+ *
+ * @param object $order WC_Order.
+ * @param object $item  WC_Order_Item_Product.
+ * @return bool
+ */
+function ayudawp_euw_order_item_was_downloaded( $order, $item ) {
+
+	foreach ( ayudawp_euw_get_order_item_download_rows( $order, $item ) as $row ) {
+		if ( $row['download_count'] > 0 ) {
+			return true;
 		}
 	}
 
 	return false;
+}
+
+/**
+ * When the first file of an order line was downloaded.
+ *
+ * WooCommerce keeps a log of each download, apart from the counter on the
+ * permission. Looks at the oldest entry of each permission that has downloads
+ * and takes the earliest of them.
+ *
+ * @param array<int, array<string, int>> $rows Result of ayudawp_euw_get_order_item_download_rows().
+ * @return int Unix timestamp, or 0 when there is no download or no log of it.
+ */
+function ayudawp_euw_get_order_item_first_download( $rows ) {
+
+	if ( ! class_exists( 'WC_Data_Store' ) ) {
+		return 0;
+	}
+
+	try {
+		$store = WC_Data_Store::load( 'customer-download-log' );
+	} catch ( Exception $e ) {
+		return 0;
+	}
+
+	$first = 0;
+
+	foreach ( (array) $rows as $row ) {
+
+		if ( empty( $row['download_count'] ) || empty( $row['permission_id'] ) ) {
+			continue;
+		}
+
+		$logs = $store->get_download_logs(
+			array(
+				'permission_id' => (int) $row['permission_id'],
+				'orderby'       => 'download_log_id',
+				'order'         => 'ASC',
+				'limit'         => 1,
+			)
+		);
+
+		foreach ( (array) $logs as $log ) {
+
+			if ( ! is_object( $log ) || ! method_exists( $log, 'get_timestamp' ) ) {
+				continue;
+			}
+
+			$date = $log->get_timestamp();
+
+			if ( ! is_object( $date ) || ! method_exists( $date, 'getTimestamp' ) ) {
+				continue;
+			}
+
+			$ts = (int) $date->getTimestamp();
+
+			if ( $ts > 0 && ( 0 === $first || $ts < $first ) ) {
+				$first = $ts;
+			}
+		}
+	}
+
+	return $first;
+}
+
+/**
+ * The digital content of an order and where its supply stands, for the request screen.
+ *
+ * One entry per line whose product or variation is on the digital content status,
+ * read as ayudawp_euw_is_order_item_excluded() reads it. Whether consent A was
+ * given is not looked at here: the screen shows that on its own.
+ *
+ * @param object $order WC_Order.
+ * @return array<int, array<string, mixed>> Entries with `name`, `quantity`,
+ *                                          `downloadable`, `count` (downloads),
+ *                                          `first` (timestamp of the first one,
+ *                                          0 when unknown) and `started`.
+ */
+function ayudawp_euw_get_order_digital_supply( $order ) {
+
+	if ( ! is_object( $order ) || ! method_exists( $order, 'get_items' ) ) {
+		return array();
+	}
+
+	$supply = array();
+
+	foreach ( $order->get_items() as $item ) {
+
+		if ( ! is_object( $item ) || ! method_exists( $item, 'get_product_id' ) ) {
+			continue;
+		}
+
+		$ids     = array( (int) $item->get_product_id() );
+		$ids[]   = method_exists( $item, 'get_variation_id' ) ? (int) $item->get_variation_id() : 0;
+		$digital = false;
+
+		foreach ( array_filter( $ids ) as $id ) {
+			if ( 'art16m_digital' === ayudawp_euw_get_product_withdrawal_status( $id ) ) {
+				$digital = true;
+				break;
+			}
+		}
+
+		if ( ! $digital ) {
+			continue;
+		}
+
+		$product      = method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+		$downloadable = is_object( $product ) && method_exists( $product, 'is_downloadable' ) && $product->is_downloadable();
+		$count        = 0;
+		$first        = 0;
+
+		if ( $downloadable ) {
+
+			$rows = ayudawp_euw_get_order_item_download_rows( $order, $item );
+
+			foreach ( $rows as $row ) {
+				$count += $row['download_count'];
+			}
+
+			if ( $count > 0 ) {
+				$first = ayudawp_euw_get_order_item_first_download( $rows );
+			}
+		}
+
+		$supply[] = array(
+			'name'         => (string) $item->get_name(),
+			'quantity'     => (int) $item->get_quantity(),
+			'downloadable' => $downloadable,
+			'count'        => $count,
+			'first'        => $first,
+			'started'      => ayudawp_euw_digital_delivery_started( $order, $item ),
+		);
+	}
+
+	return $supply;
 }
 
 /**
@@ -968,6 +1164,41 @@ function ayudawp_euw_excluded_notice_is_enabled() {
 }
 
 /**
+ * Display mode of the public excluded-product notice.
+ *
+ * 'full' prints the title and the text; 'details' prints the title and keeps the
+ * text behind a click. 'full' is the default, and what any other stored value
+ * means.
+ *
+ * @return string 'full' or 'details'.
+ */
+function ayudawp_euw_excluded_notice_display_mode() {
+
+	$mode = (string) get_option( 'ayudawp_euw_excluded_notice_display', 'full' );
+
+	return 'details' === $mode ? 'details' : 'full';
+}
+
+/**
+ * Address that the `{withdrawal_page_link}` placeholder of the notice points to.
+ *
+ * The trader's own link when one is set (for example a section of the terms),
+ * and the withdrawal page otherwise.
+ *
+ * @return string URL, or an empty string when there is nothing to link to.
+ */
+function ayudawp_euw_get_policy_url() {
+
+	$custom = (string) get_option( 'ayudawp_euw_policy_url', '' );
+
+	if ( '' !== $custom ) {
+		return $custom;
+	}
+
+	return ayudawp_euw_get_page_url();
+}
+
+/**
  * Bundled defaults for the per-status notice title/body pairs.
  *
  * Returns one entry per excluded status (`art16m_digital`,
@@ -1059,9 +1290,11 @@ function ayudawp_euw_excluded_notice_body( $status = 'art16_other' ) {
  * the notice is disabled, the product is missing or the product is not on an
  * excluded status, so callers can invoke it unconditionally.
  *
- * @param int $product_id Product ID.
+ * @param int    $product_id Product ID.
+ * @param string $display    Optional format: 'full' or 'details' decide it for this
+ *                           call; anything else follows the setting.
  */
-function ayudawp_euw_render_excluded_notice_for_product( $product_id ) {
+function ayudawp_euw_render_excluded_notice_for_product( $product_id, $display = '' ) {
 
 	if ( ! ayudawp_euw_excluded_notice_is_enabled() ) {
 		return;
@@ -1084,7 +1317,7 @@ function ayudawp_euw_render_excluded_notice_for_product( $product_id ) {
 
 	if ( false !== strpos( $body, '{withdrawal_page_link}' ) ) {
 
-		$page_url  = ayudawp_euw_get_page_url();
+		$page_url  = ayudawp_euw_get_policy_url();
 		$page_link = '';
 
 		if ( '' !== $page_url ) {
@@ -1108,6 +1341,19 @@ function ayudawp_euw_render_excluded_notice_for_product( $product_id ) {
 		'em'     => array(),
 		'br'     => array(),
 	);
+
+	$mode = in_array( $display, array( 'full', 'details' ), true ) ? $display : ayudawp_euw_excluded_notice_display_mode();
+
+	if ( 'details' === $mode ) {
+
+		printf(
+			'<div class="ayudawp-euw-excluded-notice ayudawp-euw-excluded-notice--details" role="note"><details class="ayudawp-euw-excluded-notice__details"><summary class="ayudawp-euw-excluded-notice__title"><span class="dashicons dashicons-info-outline" aria-hidden="true"></span><strong>%1$s</strong></summary><p class="ayudawp-euw-excluded-notice__body">%2$s</p></details></div>',
+			esc_html( $title ),
+			wp_kses( $body, $allowed_html )
+		);
+
+		return;
+	}
 
 	?>
 	<div class="ayudawp-euw-excluded-notice" role="note">
@@ -1229,14 +1475,16 @@ function ayudawp_euw_divi_layout_has_excluded_shortcode() {
  * that product is actually on an excluded status.
  *
  * @param array|string $atts Shortcode attributes. `id` targets a specific
- *                           product; defaults to the current product.
+ *                           product; defaults to the current product. `display`
+ *                           is `full` or `details` and overrides the setting.
  * @return string Notice HTML, or empty string when there is nothing to show.
  */
 function ayudawp_euw_excluded_notice_shortcode( $atts ) {
 
 	$atts = shortcode_atts(
 		array(
-			'id' => 0,
+			'id'      => 0,
+			'display' => '',
 		),
 		$atts,
 		'ayudawp_withdrawal_excluded_notice'
@@ -1264,7 +1512,7 @@ function ayudawp_euw_excluded_notice_shortcode( $atts ) {
 	}
 
 	ob_start();
-	ayudawp_euw_render_excluded_notice_for_product( $product_id );
+	ayudawp_euw_render_excluded_notice_for_product( $product_id, $atts['display'] );
 
 	return (string) ob_get_clean();
 }

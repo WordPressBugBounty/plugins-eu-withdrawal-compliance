@@ -348,6 +348,26 @@ function ayudawp_euw_register_settings() {
 
 	register_setting(
 		'ayudawp_euw_settings_group',
+		'ayudawp_euw_excluded_notice_display',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'ayudawp_euw_sanitize_excluded_notice_display',
+			'default'           => 'full',
+		)
+	);
+
+	register_setting(
+		'ayudawp_euw_settings_group',
+		'ayudawp_euw_policy_url',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'ayudawp_euw_sanitize_policy_url',
+			'default'           => '',
+		)
+	);
+
+	register_setting(
+		'ayudawp_euw_settings_group',
 		'ayudawp_euw_excluded_notice_title_art16m_digital',
 		array(
 			'type'              => 'string',
@@ -744,6 +764,22 @@ function ayudawp_euw_register_settings() {
 	);
 
 	add_settings_field(
+		'ayudawp_euw_excluded_notice_display',
+		__( 'Notice format', 'eu-withdrawal-compliance' ),
+		'ayudawp_euw_field_excluded_notice_display_callback',
+		'ayudawp-euw-settings',
+		'ayudawp_euw_excluded_notice_section'
+	);
+
+	add_settings_field(
+		'ayudawp_euw_policy_url',
+		__( 'Withdrawal policy link', 'eu-withdrawal-compliance' ),
+		'ayudawp_euw_field_policy_url_callback',
+		'ayudawp-euw-settings',
+		'ayudawp_euw_excluded_notice_section'
+	);
+
+	add_settings_field(
 		'ayudawp_euw_excluded_notice_digital',
 		__( 'Notice for digital content (Art. 16(m))', 'eu-withdrawal-compliance' ),
 		'ayudawp_euw_field_excluded_notice_digital_callback',
@@ -1005,6 +1041,8 @@ function ayudawp_euw_woocommerce_only_settings() {
 		'ayudawp_euw_consent_b_note_text',
 		'ayudawp_euw_consent_location',
 		'ayudawp_euw_excluded_notice_enabled',
+		'ayudawp_euw_excluded_notice_display',
+		'ayudawp_euw_policy_url',
 		'ayudawp_euw_excluded_notice_title_art16m_digital',
 		'ayudawp_euw_excluded_notice_body_art16m_digital',
 		'ayudawp_euw_excluded_notice_title_art16l_accommodation',
@@ -2348,6 +2386,98 @@ function ayudawp_euw_field_excluded_notice_enabled_callback() {
 }
 
 /**
+ * Sanitize the excluded-notice display mode.
+ *
+ * @param mixed $value Submitted value.
+ * @return string 'full' or 'details'; anything else is 'full'.
+ */
+function ayudawp_euw_sanitize_excluded_notice_display( $value ) {
+
+	$value = is_string( $value ) ? sanitize_key( $value ) : '';
+
+	return 'details' === $value ? 'details' : 'full';
+}
+
+/**
+ * Sanitize the withdrawal policy link.
+ *
+ * Only http and https addresses are kept, with their anchor. Anything else,
+ * including a value that is not a string, is stored as an empty link, which
+ * means "use the withdrawal page".
+ *
+ * @param mixed $value Submitted value.
+ * @return string Escaped-for-storage URL, or an empty string.
+ */
+function ayudawp_euw_sanitize_policy_url( $value ) {
+
+	if ( ! is_string( $value ) ) {
+		return '';
+	}
+
+	return esc_url_raw( trim( $value ), array( 'http', 'https' ) );
+}
+
+/**
+ * Excluded-notice display mode field callback.
+ */
+function ayudawp_euw_field_excluded_notice_display_callback() {
+
+	if ( ! class_exists( 'WooCommerce' ) ) {
+		echo '<p class="description ayudawp-euw-status">' . esc_html__( 'WooCommerce is not active, so there are no product pages where the notice could be rendered.', 'eu-withdrawal-compliance' ) . '</p>';
+		return;
+	}
+
+	$value = ayudawp_euw_excluded_notice_display_mode();
+
+	$options = array(
+		'full'    => __( 'The whole notice', 'eu-withdrawal-compliance' ),
+		'details' => __( 'The title, with the text behind a click', 'eu-withdrawal-compliance' ),
+	);
+
+	echo '<label class="screen-reader-text" for="ayudawp_euw_excluded_notice_display">' . esc_html__( 'Notice format', 'eu-withdrawal-compliance' ) . '</label>';
+	echo '<select name="ayudawp_euw_excluded_notice_display" id="ayudawp_euw_excluded_notice_display">';
+
+	foreach ( $options as $key => $label ) {
+		printf(
+			'<option value="%1$s" %2$s>%3$s</option>',
+			esc_attr( $key ),
+			selected( $value, $key, false ),
+			esc_html( $label )
+		);
+	}
+
+	echo '</select>';
+
+	echo '<p class="description">' . esc_html__( 'The title, which says that the product has no right of withdrawal or how it is lost, stays visible in both formats.', 'eu-withdrawal-compliance' ) . '</p>';
+}
+
+/**
+ * Withdrawal policy link field callback.
+ */
+function ayudawp_euw_field_policy_url_callback() {
+
+	if ( ! class_exists( 'WooCommerce' ) ) {
+		echo '<p class="description ayudawp-euw-status">' . esc_html__( 'WooCommerce is not active, so there are no product pages where the notice could be rendered.', 'eu-withdrawal-compliance' ) . '</p>';
+		return;
+	}
+
+	$value = (string) get_option( 'ayudawp_euw_policy_url', '' );
+
+	echo '<label class="screen-reader-text" for="ayudawp_euw_policy_url">' . esc_html__( 'Withdrawal policy link', 'eu-withdrawal-compliance' ) . '</label>';
+
+	printf(
+		'<input type="url" name="ayudawp_euw_policy_url" id="ayudawp_euw_policy_url" value="%1$s" class="regular-text" placeholder="%2$s">',
+		esc_url( $value ),
+		esc_url( ayudawp_euw_get_page_url() )
+	);
+
+	echo '<p class="description">' . wp_kses(
+		__( 'Where <code>{withdrawal_page_link}</code> takes the customer, for example a section of your terms. Leave it empty to link to the withdrawal page.', 'eu-withdrawal-compliance' ),
+		array( 'code' => array() )
+	) . '</p>';
+}
+
+/**
  * Render the title+body editor for a given excluded-notice status.
  *
  * Outputs the input + textarea pair and a single description so the admin
@@ -3434,6 +3564,8 @@ function ayudawp_euw_settings_field_badge( $field_id ) {
 		'ayudawp_euw_annex_b_enabled'               => array( 'recommended', '' ),
 		'ayudawp_euw_trader_email'                  => array( 'optional', '' ),
 		'ayudawp_euw_excluded_notice_enabled'       => array( 'recommended', '' ),
+		'ayudawp_euw_excluded_notice_display'       => array( 'recommended', __( 'Recommended: whole notice', 'eu-withdrawal-compliance' ) ),
+		'ayudawp_euw_policy_url'                    => array( 'optional', '' ),
 		'ayudawp_euw_excluded_notice_digital'       => array( 'optional', '' ),
 		'ayudawp_euw_excluded_notice_accommodation' => array( 'optional', '' ),
 		'ayudawp_euw_excluded_notice_other'         => array( 'optional', '' ),

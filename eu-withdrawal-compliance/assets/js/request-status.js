@@ -5,6 +5,9 @@
  *   the box says so before the click.
  * - Accepting a request that matched no order shows what that does and does not
  *   do, only while "Accepted" is chosen.
+ * - On a request linked to a verified order, a reminder that the order is not
+ *   changed shows while "Accepted" is chosen, and while "Completed" is chosen
+ *   if the saved status was not "Completed" already.
  *
  * Without JavaScript the save still keeps the comment and explains it.
  */
@@ -21,6 +24,7 @@
 	var current     = select.getAttribute( 'data-current' ) || '';
 	var sameWarning = document.querySelector( '.ayudawp-euw-same-status-warning' );
 	var unverified  = document.querySelector( '.ayudawp-euw-unverified-accept' );
+	var reminder    = document.querySelector( '.ayudawp-euw-order-reminder' );
 
 	function update() {
 		var typed = !! comment && '' !== comment.value.trim();
@@ -31,6 +35,10 @@
 
 		if ( unverified ) {
 			unverified.hidden = 'accepted' !== select.value;
+		}
+
+		if ( reminder ) {
+			reminder.hidden = ! ( 'accepted' === select.value || ( 'completed' === select.value && 'completed' !== current ) );
 		}
 	}
 

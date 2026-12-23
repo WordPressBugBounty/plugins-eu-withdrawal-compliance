@@ -535,9 +535,9 @@ function ayudawp_euw_admin_email_data( $post_id, $name, $email, $order, $scope, 
 
 			if ( $hint ) {
 				$unverified[] = sprintf(
-					/* translators: %d: WooCommerce order ID. */
-					__( 'The reference matches order #%d, but its billing email differs from the address submitted.', 'eu-withdrawal-compliance' ),
-					$hint
+					/* translators: %s: WooCommerce order number, as the shop shows it. */
+					__( 'The reference matches order #%s, but its billing email differs from the address submitted.', 'eu-withdrawal-compliance' ),
+					ayudawp_euw_email_text( ayudawp_euw_get_hint_order_number( $hint ) )
 				);
 			} else {
 				$unverified[] = __( 'The reference matches an existing order, but its billing email differs from the address submitted.', 'eu-withdrawal-compliance' );
@@ -548,9 +548,9 @@ function ayudawp_euw_admin_email_data( $post_id, $name, $email, $order, $scope, 
 
 			if ( $hint ) {
 				$unverified[] = sprintf(
-					/* translators: %d: WooCommerce order ID. */
-					__( 'The reference matches order #%d, which has no billing email to check against. The order date the customer gave matches it, give or take a day.', 'eu-withdrawal-compliance' ),
-					$hint
+					/* translators: %s: WooCommerce order number, as the shop shows it. */
+					__( 'The reference matches order #%s, which has no billing email to check against. The order date the customer gave matches it, give or take a day.', 'eu-withdrawal-compliance' ),
+					ayudawp_euw_email_text( ayudawp_euw_get_hint_order_number( $hint ) )
 				);
 			} else {
 				$unverified[] = __( 'The reference matches an order with no billing email to check against. The order date the customer gave does not match it or was left empty, so no order is suggested.', 'eu-withdrawal-compliance' );

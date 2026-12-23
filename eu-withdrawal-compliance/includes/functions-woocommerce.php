@@ -951,11 +951,7 @@ function ayudawp_euw_account_endpoint_content() {
 	// Article 11a(3) and stays free of anything else, so the list is skipped
 	// while it is on screen.
 	$confirming = ( '' !== ayudawp_euw_get_confirm_token() );
-	$listed     = false;
-
-	if ( ! $confirming && ayudawp_euw_show_account_status() ) {
-		$listed = ayudawp_euw_render_account_requests();
-	}
+	$show_list  = ( ! $confirming && ayudawp_euw_show_account_status() );
 
 	$prefill_ref = ayudawp_euw_get_prefill_order_id();
 	$atts        = ( '' !== $prefill_ref ) ? ayudawp_euw_get_order_prefill( $prefill_ref ) : array();
@@ -973,6 +969,21 @@ function ayudawp_euw_account_endpoint_content() {
 			'email' => ( $user && ! empty( $user->user_email ) ) ? $user->user_email : '',
 		);
 	}
+
+	// Someone who arrives from an order came to send a request for it: the form
+	// goes first and the list follows, with no heading to tell them apart.
+	if ( ! empty( $atts['lock'] ) ) {
+
+		ayudawp_euw_render_form( $atts );
+
+		if ( $show_list ) {
+			ayudawp_euw_render_account_requests();
+		}
+
+		return;
+	}
+
+	$listed = $show_list ? ayudawp_euw_render_account_requests() : false;
 
 	// The heading only earns its place once something precedes the form. With
 	// no requests yet the endpoint is what it has always been, a form.
@@ -2049,26 +2060,40 @@ function ayudawp_euw_get_request_for_order( $wc_order_id, $deep = true ) {
 }
 
 /**
- * Add the "Withdrawal" column to the WC orders screen (legacy + HPOS).
+ * Add the "Service start" and "Withdrawal" columns to the WC orders screen (legacy + HPOS).
+ *
+ * "Service start" goes right before "Withdrawal" and only while the early-start
+ * consent (Type B) is switched on, because it answers what that consent is for.
  *
  * @param array $columns Existing columns.
  * @return array
  */
 function ayudawp_euw_add_orders_column( $columns ) {
 
-	$new = array();
+	$new        = array();
+	$with_start = ayudawp_euw_consent_is_enabled( 'b' );
 
 	foreach ( $columns as $key => $label ) {
 		$new[ $key ] = $label;
 
 		// Insert after the order status column for both legacy and HPOS.
 		if ( 'order_status' === $key ) {
+
+			if ( $with_start ) {
+				$new['ayudawp_euw_service_start'] = __( 'Service start', 'eu-withdrawal-compliance' );
+			}
+
 			$new['ayudawp_euw_withdrawal'] = __( 'Withdrawal', 'eu-withdrawal-compliance' );
 		}
 	}
 
 	// If neither table has an order_status column, append at the end.
 	if ( ! isset( $new['ayudawp_euw_withdrawal'] ) ) {
+
+		if ( $with_start ) {
+			$new['ayudawp_euw_service_start'] = __( 'Service start', 'eu-withdrawal-compliance' );
+		}
+
 		$new['ayudawp_euw_withdrawal'] = __( 'Withdrawal', 'eu-withdrawal-compliance' );
 	}
 
@@ -2078,12 +2103,17 @@ add_filter( 'manage_edit-shop_order_columns', 'ayudawp_euw_add_orders_column' );
 add_filter( 'manage_woocommerce_page_wc-orders_columns', 'ayudawp_euw_add_orders_column' );
 
 /**
- * Render the "Withdrawal" column for legacy CPT-based orders.
+ * Render the "Withdrawal" and "Service start" columns for legacy CPT-based orders.
  *
  * @param string $column  Column key.
  * @param int    $post_id Post ID.
  */
 function ayudawp_euw_render_orders_column_legacy( $column, $post_id ) {
+
+	if ( 'ayudawp_euw_service_start' === $column ) {
+		echo wp_kses_post( ayudawp_euw_service_start_html( wc_get_order( $post_id ) ) );
+		return;
+	}
 
 	if ( 'ayudawp_euw_withdrawal' !== $column ) {
 		return;
@@ -2094,12 +2124,17 @@ function ayudawp_euw_render_orders_column_legacy( $column, $post_id ) {
 add_action( 'manage_shop_order_posts_custom_column', 'ayudawp_euw_render_orders_column_legacy', 10, 2 );
 
 /**
- * Render the "Withdrawal" column for HPOS orders.
+ * Render the "Withdrawal" and "Service start" columns for HPOS orders.
  *
  * @param string $column Column key.
  * @param object $order  WC_Order instance.
  */
 function ayudawp_euw_render_orders_column_hpos( $column, $order ) {
+
+	if ( 'ayudawp_euw_service_start' === $column ) {
+		echo wp_kses_post( ayudawp_euw_service_start_html( $order ) );
+		return;
+	}
 
 	if ( 'ayudawp_euw_withdrawal' !== $column ) {
 		return;
@@ -2324,4 +2359,102 @@ function ayudawp_euw_orders_column_html( $wc_order_id ) {
 		esc_attr( $class ),
 		esc_html( $label )
 	);
+}
+
+/**
+ * Where an order stands on the start of a service before the withdrawal period ends.
+ *
+ * Advisory only: it does not look at public holidays or weekends and it changes
+ * no order. The period is counted from the day the contract was made, never from
+ * completion and never by the deadline basis setting, because for a service it
+ * runs from the contract (Art. 9(2)(a) of Directive 2011/83/EU).
+ *
+ * @param mixed $order WC_Order instance.
+ * @return array{state:string, deadline:int} State is 'early' (the customer asked
+ *         for the service to start early), 'wait' (the period is still running),
+ *         'over' (it has ended) or '' (nothing to say). Deadline is a Unix
+ *         timestamp, set only for 'wait' and 'over'.
+ */
+function ayudawp_euw_get_service_start_info( $order ) {
+
+	$none = array(
+		'state'    => '',
+		'deadline' => 0,
+	);
+
+	if ( ! $order instanceof WC_Order ) {
+		return $none;
+	}
+
+	if ( in_array( $order->get_status(), array( 'cancelled', 'refunded', 'failed', 'checkout-draft', 'trash' ), true ) ) {
+		return $none;
+	}
+
+	// The record of the consent comes first: it needs no lines and no dates.
+	if ( 'yes' === (string) $order->get_meta( '_ayudawp_euw_consent_b_accepted' ) ) {
+		return array(
+			'state'    => 'early',
+			'deadline' => 0,
+		);
+	}
+
+	$has_record = '' !== (string) $order->get_meta( '_ayudawp_euw_consent_b_accepted' )
+		|| '' !== (string) $order->get_meta( '_ayudawp_euw_consent_b_text' )
+		|| '' !== (string) $order->get_meta( '_ayudawp_euw_consent_b_timestamp' );
+
+	if ( ! $has_record && empty( ayudawp_euw_order_consent_lines( $order, 'b' ) ) ) {
+		return $none;
+	}
+
+	$created = $order->get_date_created();
+
+	if ( ! $created ) {
+		return $none;
+	}
+
+	$option_grace = (int) get_option( 'ayudawp_euw_grace_days', 0 );
+
+	/** This filter is documented in includes/functions-woocommerce.php */
+	$grace_days = (int) apply_filters( 'ayudawp_euw_grace_days', $option_grace );
+
+	// Count in the time zone of the site, so "the day it ends" is the shop's day.
+	$day      = ( new DateTimeImmutable( '@' . $created->getTimestamp() ) )->setTimezone( wp_timezone() );
+	$days     = max( 0, 14 + $grace_days );
+	$deadline = $day->modify( '+' . $days . ' days' )->setTime( 23, 59, 59 )->getTimestamp();
+
+	return array(
+		'state'    => time() > $deadline ? 'over' : 'wait',
+		'deadline' => $deadline,
+	);
+}
+
+/**
+ * Build the HTML shown inside the "Service start" column for an order.
+ *
+ * @param mixed $order WC_Order instance.
+ * @return string Already-escaped HTML.
+ */
+function ayudawp_euw_service_start_html( $order ) {
+
+	$info = ayudawp_euw_get_service_start_info( $order );
+
+	if ( 'early' === $info['state'] ) {
+		return '<span class="ayudawp-euw-status ayudawp-euw-status-accepted">' . esc_html__( 'Early start requested', 'eu-withdrawal-compliance' ) . '</span>';
+	}
+
+	if ( 'wait' === $info['state'] ) {
+		return '<span class="ayudawp-euw-status ayudawp-euw-status-rejected">' . esc_html(
+			sprintf(
+				/* translators: %s: date on which the withdrawal period ends. */
+				__( 'Wait, period ends on %s', 'eu-withdrawal-compliance' ),
+				wp_date( get_option( 'date_format', 'F j, Y' ), $info['deadline'] )
+			)
+		) . '</span>';
+	}
+
+	if ( 'over' === $info['state'] ) {
+		return '<span class="ayudawp-euw-status ayudawp-euw-status-accepted">' . esc_html__( 'Period over', 'eu-withdrawal-compliance' ) . '</span>';
+	}
+
+	return '<span class="ayudawp-euw-status ayudawp-euw-status-empty" aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html__( 'Not applicable', 'eu-withdrawal-compliance' ) . '</span>';
 }

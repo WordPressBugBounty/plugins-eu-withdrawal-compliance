@@ -286,6 +286,108 @@ function ayudawp_euw_email_consent_confirmation( $order, $sent_to_admin, $plain_
 add_action( 'woocommerce_email_after_order_table', 'ayudawp_euw_email_consent_confirmation', 15, 4 );
 
 /**
+ * The state of the checkout consents, in the new order email of the shop.
+ *
+ * The shop gets the new order email before any request exists, so what the
+ * customer agreed to is there from the first moment. A short summary, with no
+ * consent text, IP or user agent: the full record is on the order screen
+ * (ayudawp_euw_render_metabox_checkout_consents() shows the same for a request).
+ *
+ * @param object $order         WC_Order instance.
+ * @param bool   $sent_to_admin Whether the email is going to the admin.
+ * @param bool   $plain_text    Whether the email is plain text.
+ * @param object $email         WC_Email instance.
+ */
+function ayudawp_euw_email_consent_summary_for_shop( $order, $sent_to_admin, $plain_text, $email ) {
+
+	if ( ! $sent_to_admin ) {
+		return;
+	}
+
+	if ( ! is_object( $email ) || ! isset( $email->id ) || 'new_order' !== $email->id ) {
+		return;
+	}
+
+	$records = ayudawp_euw_get_order_consent_records( $order );
+
+	if ( empty( $records ) ) {
+		return;
+	}
+
+	$lines = array();
+
+	foreach ( $records as $record ) {
+
+		$products_line = ayudawp_euw_consent_products_line( $record['products'] );
+		$stamp         = ayudawp_euw_format_datetime( $record['timestamp'] );
+
+		if ( ! $record['given'] ) {
+			/* translators: %s: name of a checkout consent. */
+			$state = sprintf( __( '%s: not given', 'eu-withdrawal-compliance' ), $record['label'] );
+		} elseif ( '' !== $stamp ) {
+			/* translators: 1: name of a checkout consent, 2: date and time it was given. */
+			$state = sprintf( __( '%1$s: given on %2$s', 'eu-withdrawal-compliance' ), $record['label'], $stamp );
+		} else {
+			/* translators: %s: name of a checkout consent. */
+			$state = sprintf( __( '%s: given', 'eu-withdrawal-compliance' ), $record['label'] );
+		}
+
+		$note = '';
+
+		if ( 'b' === $record['type'] && ! $record['given'] ) {
+			$note = __( 'The customer has not asked for the service to start before the withdrawal period ends.', 'eu-withdrawal-compliance' );
+		}
+
+		$lines[] = array(
+			'state'    => $state,
+			'products' => $products_line,
+			'note'     => $note,
+		);
+	}
+
+	if ( $plain_text ) {
+
+		// wp_kses() with no allowed tags, not esc_html(): see the same choice in
+		// ayudawp_euw_inject_email_notice().
+		echo "\n\n----------\n";
+		echo wp_kses( __( 'Withdrawal consent', 'eu-withdrawal-compliance' ), array() ) . "\n";
+
+		foreach ( $lines as $line ) {
+			echo "\n" . wp_kses( $line['state'], array() ) . "\n";
+
+			if ( '' !== $line['products'] ) {
+				echo wp_kses( $line['products'], array() ) . "\n";
+			}
+
+			if ( '' !== $line['note'] ) {
+				echo wp_kses( $line['note'], array() ) . "\n";
+			}
+		}
+
+		echo "\n" . wp_kses( __( 'The full record, with the text the customer saw, is on the order screen.', 'eu-withdrawal-compliance' ), array() ) . "\n";
+
+		return;
+	}
+
+	?>
+	<div style="margin: 0 0 24px;">
+		<h2><?php esc_html_e( 'Withdrawal consent', 'eu-withdrawal-compliance' ); ?></h2>
+		<?php foreach ( $lines as $line ) : ?>
+			<p style="margin-bottom: 4px;"><strong><?php echo esc_html( $line['state'] ); ?></strong></p>
+			<?php if ( '' !== $line['products'] ) : ?>
+				<p style="margin-bottom: 4px;"><?php echo esc_html( $line['products'] ); ?></p>
+			<?php endif; ?>
+			<?php if ( '' !== $line['note'] ) : ?>
+				<p style="margin-bottom: 4px;"><?php echo esc_html( $line['note'] ); ?></p>
+			<?php endif; ?>
+		<?php endforeach; ?>
+		<p style="margin-bottom: 18px; color: #636363;"><?php esc_html_e( 'The full record, with the text the customer saw, is on the order screen.', 'eu-withdrawal-compliance' ); ?></p>
+	</div>
+	<?php
+}
+add_action( 'woocommerce_email_after_order_table', 'ayudawp_euw_email_consent_summary_for_shop', 15, 4 );
+
+/**
  * Print the confirmation of the consents on the order screens of the shop.
  *
  * The order view in My Account and the thank-you page, classic and block

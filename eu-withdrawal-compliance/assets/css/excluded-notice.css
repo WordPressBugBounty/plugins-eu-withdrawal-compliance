@@ -40,3 +40,53 @@
 .ayudawp-euw-excluded-notice a {
 	text-decoration: underline;
 }
+
+/*
+ * Folded format: the title is a <summary> and the text sits behind a click.
+ * Themes reset summary and details, so every rule here uses two classes.
+ */
+.ayudawp-euw-excluded-notice--details .ayudawp-euw-excluded-notice__details {
+	display: block;
+	margin: 0;
+	padding: 0;
+}
+
+.ayudawp-euw-excluded-notice__details .ayudawp-euw-excluded-notice__title {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+	margin: 0;
+	list-style: none;
+	cursor: pointer;
+}
+
+.ayudawp-euw-excluded-notice__details[open] .ayudawp-euw-excluded-notice__title {
+	margin: 0 0 0.35em;
+}
+
+.ayudawp-euw-excluded-notice__details .ayudawp-euw-excluded-notice__title::-webkit-details-marker {
+	display: none;
+}
+
+/* The arrow: two borders of a small square, turned. It closes the line. */
+.ayudawp-euw-excluded-notice__details .ayudawp-euw-excluded-notice__title::after {
+	content: "";
+	flex: none;
+	width: 0.45em;
+	height: 0.45em;
+	margin-top: -0.25em;
+	margin-inline-start: auto;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+
+.ayudawp-euw-excluded-notice__details[open] .ayudawp-euw-excluded-notice__title::after {
+	margin-top: 0.25em;
+	transform: rotate(225deg);
+}
+
+.ayudawp-euw-excluded-notice__details .ayudawp-euw-excluded-notice__title:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}

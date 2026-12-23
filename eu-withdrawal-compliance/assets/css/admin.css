@@ -566,11 +566,19 @@ a.ayudawp-euw-status:hover {
 }
 
 .ayudawp-euw-unverified-accept p,
+.ayudawp-euw-order-reminder p,
 p.ayudawp-euw-same-status-warning {
 	margin: 4px 0;
 }
 
+.ayudawp-euw-order-reminder ul {
+	margin: 4px 0;
+	padding-inline-start: 1.25em;
+	list-style: disc;
+}
+
 .ayudawp-euw-unverified-accept[hidden],
+.ayudawp-euw-order-reminder[hidden],
 .ayudawp-euw-same-status-warning[hidden] {
 	display: none;
 }

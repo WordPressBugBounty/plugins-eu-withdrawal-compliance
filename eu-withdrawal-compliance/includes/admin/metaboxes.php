@@ -190,6 +190,8 @@ function ayudawp_euw_metabox_content( $post ) {
 		echo '<p class="description">' . esc_html__( 'These items were flagged as excluded from the right of withdrawal at the time the request was submitted. Review manually before accepting or rejecting; a partial withdrawal over the rest of the order may still be valid.', 'eu-withdrawal-compliance' ) . '</p>';
 	}
 
+	ayudawp_euw_render_metabox_digital_supply( (int) $post->ID );
+
 	echo '<h4>' . esc_html__( 'Additional information', 'eu-withdrawal-compliance' ) . '</h4>';
 	echo '<div class="ayudawp-euw-details">';
 	// Plain text typed by the customer. Requests stored up to 2.4.2 can hold real
@@ -203,6 +205,100 @@ function ayudawp_euw_metabox_content( $post ) {
 	ayudawp_euw_render_metabox_consumer_declaration( (int) $post->ID );
 
 	ayudawp_euw_render_metabox_marks( (int) $post->ID );
+}
+
+/**
+ * Where the supply of the digital content of the order stands.
+ *
+ * The exception for digital content needs the supply to have begun, and the
+ * request screen is where the shop decides. Shown only for a request linked to a
+ * verified order that has digital content. The data is read from the order now,
+ * so it can differ from what it was when the request was sent. No IP address is
+ * shown: the consents section below has the full record.
+ *
+ * @param int $post_id Withdrawal CPT ID.
+ */
+function ayudawp_euw_render_metabox_digital_supply( $post_id ) {
+
+	$wc_order_id = absint( get_post_meta( $post_id, '_ayudawp_euw_wc_order_id', true ) );
+
+	if ( ! $wc_order_id || ! function_exists( 'wc_get_order' ) ) {
+		return;
+	}
+
+	$order = wc_get_order( $wc_order_id );
+
+	if ( ! $order instanceof WC_Order ) {
+		return;
+	}
+
+	$rows = ayudawp_euw_get_order_digital_supply( $order );
+
+	if ( empty( $rows ) ) {
+		return;
+	}
+
+	$paid_on = '';
+	$date    = method_exists( $order, 'get_date_paid' ) ? $order->get_date_paid() : null;
+
+	if ( is_object( $date ) && method_exists( $date, 'getTimestamp' ) && $date->getTimestamp() > 0 ) {
+		$paid_on = ayudawp_euw_format_datetime( gmdate( 'Y-m-d H:i:s', (int) $date->getTimestamp() ) );
+	}
+
+	echo '<h4>' . esc_html__( 'Supply of digital content', 'eu-withdrawal-compliance' ) . '</h4>';
+	echo '<table class="widefat striped ayudawp-euw-supply"><thead><tr>';
+	echo '<th scope="col">' . esc_html__( 'Product', 'eu-withdrawal-compliance' ) . '</th>';
+	echo '<th scope="col">' . esc_html__( 'Supply started', 'eu-withdrawal-compliance' ) . '</th>';
+	echo '<th scope="col">' . esc_html__( 'Details', 'eu-withdrawal-compliance' ) . '</th>';
+	echo '</tr></thead><tbody>';
+
+	foreach ( $rows as $row ) {
+
+		$count = (int) $row['count'];
+
+		if ( ! $row['downloadable'] ) {
+
+			$detail = __( 'No files to download, so WooCommerce does not record the access.', 'eu-withdrawal-compliance' );
+
+			if ( '' !== $paid_on ) {
+				/* translators: %s: date and time the order was paid. */
+				$detail .= ' ' . sprintf( __( 'Order paid on %s.', 'eu-withdrawal-compliance' ), $paid_on );
+			} elseif ( ! ayudawp_euw_order_is_paid( $order ) ) {
+				$detail .= ' ' . __( 'The order has not been paid.', 'eu-withdrawal-compliance' );
+			}
+		} elseif ( $count > 0 && (int) $row['first'] > 0 ) {
+
+			$detail = sprintf(
+				/* translators: 1: number of downloads, 2: date and time of the first one. */
+				_n( 'Downloaded %1$s time. First download: %2$s', 'Downloaded %1$s times. First download: %2$s', $count, 'eu-withdrawal-compliance' ),
+				number_format_i18n( $count ),
+				ayudawp_euw_format_datetime( gmdate( 'Y-m-d H:i:s', (int) $row['first'] ) )
+			);
+		} elseif ( $count > 0 ) {
+
+			$detail = sprintf(
+				/* translators: %s: number of downloads. */
+				_n( 'Downloaded %s time. WooCommerce has no date for the first download.', 'Downloaded %s times. WooCommerce has no date for the first download.', $count, 'eu-withdrawal-compliance' ),
+				number_format_i18n( $count )
+			);
+		} else {
+			$detail = __( 'Not downloaded yet.', 'eu-withdrawal-compliance' );
+		}
+
+		printf(
+			'<tr><td>%1$s</td><td>%2$s</td><td>%3$s</td></tr>',
+			esc_html( sprintf( '%1$s × %2$d', $row['name'], (int) $row['quantity'] ) ),
+			esc_html(
+				$row['started']
+					? _x( 'Yes', 'supply of digital content has started', 'eu-withdrawal-compliance' )
+					: _x( 'No', 'supply of digital content has started', 'eu-withdrawal-compliance' )
+			),
+			esc_html( $detail )
+		);
+	}
+
+	echo '</tbody></table>';
+	echo '<p class="description">' . esc_html__( 'Current data from the order, which may have changed since the request was sent. The exception also needs the consent to digital content given at checkout.', 'eu-withdrawal-compliance' ) . '</p>';
 }
 
 /**
@@ -690,6 +786,8 @@ function ayudawp_euw_metabox_status( $post ) {
 			'<strong>' . esc_html( '' !== $typed_email ? $typed_email : '—' ) . '</strong>'
 		);
 		echo '</p></div>';
+	} else {
+		ayudawp_euw_render_status_order_reminder( (int) $post->ID, $status );
 	}
 
 	// A comment typed with the status unchanged, sent back by the save below.
@@ -706,6 +804,62 @@ function ayudawp_euw_metabox_status( $post ) {
 	echo '</p>';
 	echo '<p class="ayudawp-euw-same-status-warning notice notice-warning inline" hidden>' . esc_html__( 'The status has not changed, so this comment will not be sent or saved. Change the status to send it.', 'eu-withdrawal-compliance' ) . '</p>';
 	echo '<p class="description">' . esc_html__( 'Required when rejecting a request, optional when marking as completed. Sent in the email, added to the order note and shown to the customer in My Account next to the status.', 'eu-withdrawal-compliance' ) . '</p>';
+}
+
+/**
+ * Reminder that accepting or completing a request does not touch the order.
+ *
+ * Shown in the status box of a request linked to a verified order, while
+ * "Accepted" is chosen and, when the saved status was not "Completed" yet, also
+ * while "Completed" is (assets/js/request-status.js). Nothing is done to the
+ * order: the shop does it from WooCommerce.
+ *
+ * @param int    $post_id Withdrawal CPT ID.
+ * @param string $status  Saved status of the request.
+ */
+function ayudawp_euw_render_status_order_reminder( $post_id, $status ) {
+
+	$wc_order_id = absint( get_post_meta( $post_id, '_ayudawp_euw_wc_order_id', true ) );
+
+	if ( ! $wc_order_id || ! function_exists( 'wc_get_order' ) ) {
+		return;
+	}
+
+	$order = wc_get_order( $wc_order_id );
+
+	if ( ! $order ) {
+		return;
+	}
+
+	echo '<div class="ayudawp-euw-order-reminder notice notice-info inline"' . ( 'accepted' === $status ? '' : ' hidden' ) . '>';
+	echo '<p>' . esc_html__( 'This changes the request, not the order. In WooCommerce you may still need to:', 'eu-withdrawal-compliance' ) . '</p>';
+	echo '<ul>';
+	echo '<li>' . esc_html__( 'Change or cancel the order.', 'eu-withdrawal-compliance' ) . '</li>';
+	echo '<li>' . esc_html__( 'Refund the customer from the order.', 'eu-withdrawal-compliance' ) . '</li>';
+	echo '<li>' . esc_html__( 'Put the returned products back in stock.', 'eu-withdrawal-compliance' ) . '</li>';
+	echo '<li>' . esc_html__( 'Remove access to downloads, courses or memberships.', 'eu-withdrawal-compliance' ) . '</li>';
+	echo '</ul>';
+
+	if ( current_user_can( 'edit_shop_orders' ) ) {
+
+		$edit_url = ayudawp_euw_get_hint_order_edit_url( $wc_order_id );
+
+		if ( '' !== $edit_url ) {
+			printf(
+				'<p><a href="%1$s">%2$s</a></p>',
+				esc_url( $edit_url ),
+				esc_html(
+					sprintf(
+						/* translators: %s: WooCommerce order number, as the shop shows it. */
+						__( 'Open order #%s', 'eu-withdrawal-compliance' ),
+						ayudawp_euw_get_hint_order_number( $wc_order_id )
+					)
+				)
+			);
+		}
+	}
+
+	echo '</div>';
 }
 
 /**
